@@ -1,0 +1,498 @@
+/**
+ * Global app state (zustand), persisted to localStorage. Every user action goes through an action here and
+ * appends to the immutable audit log. Business logic lives in src/lib; this file only wires it together.
+ */
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+import type {
+  AuditEntry, BacktestResult, Match, MatchingRule, Proposal, ReconException, RuleCondition, RunSummary, SourceKind, Txn, UploadedFile, ProcessCode,
+} from "@/lib/types";
+import { USER_MAP } from "@/lib/constants";
+import { reconcile, summarize } from "@/lib/recon";
+import type { MappingTemplate } from "@/lib/fieldMapper";
+import { buildContext, classifyRecord, glAccountFor, suggestedFix, ageOf, complexityOf, sideOf } from "@/lib/classifier";
+import { scorePair, type LiveRule } from "@/lib/matching/engine";
+import { applyDemoLayer, seedRuleProposal, seedRules } from "@/lib/seed/demoState";
+import { canApprove, isHighRisk, needsFinance } from "@/lib/approvals";
+import { backtest as runBacktest } from "@/lib/history";
+import type { AssignmentPlanItem } from "@/lib/assign";
+import { inr } from "@/lib/format";
+
+export interface Result {
+  ok: boolean;
+  message: string;
+}
+
+interface Persisted {
+  currentUser: string | null;
+  theme: "light" | "dark";
+  files: Partial<Record<SourceKind, UploadedFile>>;
+  txns: Txn[];
+  matches: Match[];
+  exceptions: ReconException[];
+  proposals: Proposal[];
+  audit: AuditEntry[];
+  rules: MatchingRule[];
+  templates: Partial<Record<SourceKind, MappingTemplate>>;
+  summary?: RunSummary;
+  hasRun: boolean;
+  apiKey: string;
+  useClaude: boolean;
+  seq: { exc: number; prop: number; audit: number; match: number };
+  tour: { active: boolean; step: number };
+  baseline?: { matchRate: number; openValue: number; suspense: number };
+}
+
+interface Ui {
+  drawer: { type: "exception" | "match"; id: string } | null;
+  assistantOpen: boolean;
+}
+
+interface Actions {
+  setUser: (id: string | null) => void;
+  setTheme: (t: "light" | "dark") => void;
+  ingestFile: (file: UploadedFile, txns: Txn[]) => void;
+  saveTemplate: (source: SourceKind, tpl: MappingTemplate) => void;
+  runReconciliation: () => RunSummary;
+  acceptSuggestion: (matchId: string, reason: string) => Result;
+  rejectSuggestion: (matchId: string, reason: string) => Result;
+  editSuggestion: (matchId: string, newCounterpartId: string, reason: string) => Result;
+  proposeManualMatch: (excId: string, counterpartId: string, reason: string) => Result;
+  proposeWriteOff: (excId: string, reason: string) => Result;
+  reassign: (excIds: string[], userId: string, reason: string) => Result;
+  addNote: (excId: string, text: string) => Result;
+  addAttachment: (excId: string, name: string) => Result;
+  approve: (proposalId: string, comment?: string) => Result;
+  reject: (proposalId: string, reason: string) => Result;
+  bulkApprove: (ids: string[]) => Result;
+  applyAssignment: (plan: AssignmentPlanItem[]) => Result;
+  createRule: (name: string, process: ProcessCode | "ALL", conditions: RuleCondition[], note: string) => string;
+  updateRuleDraft: (ruleId: string, process: ProcessCode | "ALL", conditions: RuleCondition[], note: string) => Result;
+  backtestRule: (ruleId: string) => BacktestResult | undefined;
+  submitRule: (ruleId: string, reason: string) => Result;
+  rollbackRule: (ruleId: string, reason: string) => Result;
+  setApiKey: (key: string, use: boolean) => void;
+  openException: (id: string) => void;
+  openMatch: (id: string) => void;
+  closeDrawer: () => void;
+  setAssistant: (open: boolean) => void;
+  setTour: (t: Partial<Persisted["tour"]>) => void;
+  resetDemo: () => void;
+}
+
+export type AppState = Persisted & Ui & Actions;
+
+const initial = (): Persisted => {
+  const rules = seedRules();
+  return {
+    currentUser: null,
+    theme: (typeof window !== "undefined" && JSON.parse(localStorage.getItem("reconai-theme") || '"light"')) || "light",
+    files: {},
+    txns: [],
+    matches: [],
+    exceptions: [],
+    proposals: [],
+    audit: [
+      { id: "AUD-00001", seq: 1, at: new Date("2026-12-11T08:00:00+05:30").toISOString(), actor: "system", role: "system", action: "Demo environment initialised", entityType: "system", entityId: "Northwind Bank" },
+    ],
+    rules,
+    templates: {},
+    hasRun: false,
+    apiKey: "",
+    useClaude: false,
+    seq: { exc: 5000, prop: 3000, audit: 1, match: 9000 },
+    tour: { active: false, step: 0 },
+  };
+};
+
+const now = () => new Date().toISOString();
+
+export const useApp = create<AppState>()(
+  persist(
+    (set, get) => {
+      /** append to the immutable audit log */
+      const log = (e: Omit<AuditEntry, "id" | "seq" | "at" | "actor" | "role"> & { at?: string; actor?: string; role?: string }) => {
+        const s = get();
+        const actor = e.actor ?? s.currentUser ?? "system";
+        const seq = s.seq.audit + 1;
+        const entry: AuditEntry = { id: `AUD-${String(seq).padStart(5, "0")}`, seq, at: e.at ?? now(), actor, role: e.role ?? USER_MAP[actor]?.role ?? "system", ...e } as AuditEntry;
+        set({ audit: [...get().audit, entry], seq: { ...get().seq, audit: seq } });
+      };
+      const me = () => USER_MAP[get().currentUser ?? ""];
+      const txMap = () => Object.fromEntries(get().txns.map((t) => [t.id, t]));
+      const recompute = () => {
+        const s = get();
+        const sum = summarize(s.txns, s.matches, s.exceptions);
+        set({ summary: { ...sum, durationMs: s.summary?.durationMs ?? 0, byPass: s.summary?.byPass ?? {}, ranAt: s.summary?.ranAt ?? sum.ranAt } });
+      };
+      const newProposal = (p: Omit<Proposal, "id" | "createdAt" | "status" | "approvals" | "maker">): Proposal => {
+        const seq = get().seq.prop + 1;
+        set({ seq: { ...get().seq, prop: seq } });
+        return { ...p, id: `APR-${seq}`, createdAt: now(), status: "pending", approvals: [], maker: get().currentUser! };
+      };
+      /** create exceptions for records that are no longer covered by any active match */
+      const exceptionsFor = (txnIds: string[], recon: Match["reconId"], matches: Match[]): ReconException[] => {
+        const s = get();
+        const ctx = buildContext(s.txns, matches);
+        const out: ReconException[] = [];
+        let seq = s.seq.exc;
+        for (const id of txnIds) {
+          const t = ctx.txns[id];
+          if (!t) continue;
+          if (s.exceptions.some((e) => e.txnId === id && e.reconId === recon && e.status !== "resolved" && e.status !== "written_off")) continue;
+          const rc = classifyRecord(t, recon, ctx);
+          out.push({
+            id: `EXC-${++seq}`, reconId: recon, txnId: id, process: t.process, amount: t.amount, glAccount: glAccountFor(t, rc.type), rootCause: rc,
+            suggestedFix: suggestedFix(t, rc), ageDays: ageOf(t), status: "open", notes: [], attachments: [], complexity: complexityOf(t, rc.type),
+            assignee: get().currentUser && USER_MAP[get().currentUser!]?.role === "analyst" ? get().currentUser! : undefined,
+          });
+        }
+        set({ seq: { ...get().seq, exc: seq } });
+        return out;
+      };
+
+      return {
+        ...initial(),
+        drawer: null,
+        assistantOpen: false,
+
+        setUser: (id) => {
+          const prev = get().currentUser;
+          set({ currentUser: id });
+          if (id && id !== prev) log({ actor: id, action: "Switched role", entityType: "system", entityId: USER_MAP[id].title, before: prev ? USER_MAP[prev]?.name : "—", after: USER_MAP[id].name });
+        },
+        setTheme: (t) => {
+          localStorage.setItem("reconai-theme", JSON.stringify(t));
+          document.documentElement.classList.toggle("dark", t === "dark");
+          set({ theme: t });
+        },
+
+        ingestFile: (file, txns) => {
+          const others = get().txns.filter((t) => t.source !== file.source);
+          set({ files: { ...get().files, [file.source]: file }, txns: [...others, ...txns] });
+          log({
+            action: "Uploaded file",
+            entityType: "file",
+            entityId: file.name,
+            after: `${file.rows} rows → ${txns.length} records (${file.source})`,
+            reason: file.renamedColumns.length ? `Format changed: ${file.renamedColumns.join(", ")} remapped by AI` : undefined,
+          });
+        },
+        saveTemplate: (source, tpl) => {
+          set({ templates: { ...get().templates, [source]: tpl } });
+          log({ action: "Saved mapping template", entityType: "file", entityId: source, after: Object.entries(tpl).map(([k, v]) => `${k}→${v}`).join(", ") });
+        },
+
+        runReconciliation: () => {
+          const s = get();
+          const live: LiveRule[] = s.rules
+            .filter((r) => r.state === "live" && r.liveVersion)
+            .map((r) => {
+              const v = r.versions.find((x) => x.version === r.liveVersion)!;
+              return { id: r.id, name: r.name, process: v.process, conditions: v.conditions, confidence: v.confidence };
+            });
+          const out = reconcile(s.txns, live);
+          const layer = applyDemoLayer(out.exceptions, out.matches, Object.fromEntries(s.txns.map((t) => [t.id, t])));
+          const firstRun = !s.hasRun;
+          const proposals = [...layer.proposals, seedRuleProposal(s.rules)].filter((p) => p.type !== "rule" || s.rules.find((r) => r.id === p.ruleId)?.state === "pending");
+          const summary = { ...summarize(s.txns, layer.matches, layer.exceptions), durationMs: out.summary.durationMs, byPass: out.summary.byPass };
+          const suspense = layer.exceptions.filter((e) => e.glAccount === "2190").reduce((a, e) => a + e.amount, 0);
+          set({
+            matches: layer.matches,
+            exceptions: layer.exceptions,
+            proposals,
+            summary,
+            hasRun: true,
+            baseline: firstRun || !s.baseline ? { matchRate: summary.matchRate, openValue: layer.exceptions.reduce((a, e) => a + e.amount, 0), suspense } : s.baseline,
+          });
+          if (firstRun) for (const a of layer.audit) log({ ...a });
+          log({
+            action: firstRun ? "Ran reconciliation" : "Re-ran reconciliation (today's decisions reset)",
+            entityType: "run",
+            entityId: "RUN-" + new Date().toISOString().slice(0, 16),
+            after: `${summary.autoMatched} auto-matched · ${summary.suggested} suggested · ${summary.exceptions} exceptions · ${summary.matchRate.toFixed(1)}% match rate`,
+          });
+          return summary;
+        },
+
+        acceptSuggestion: (matchId, reason) => {
+          const m = get().matches.find((x) => x.id === matchId);
+          if (!m || m.status !== "suggested") return { ok: false, message: "That suggestion is no longer open." };
+          if (!reason.trim()) return { ok: false, message: "A reason is required." };
+          const tm = txMap();
+          const amount = Math.max(...[...m.aIds, ...m.bIds].map((id) => tm[id]?.amount ?? 0));
+          const p = newProposal({ type: "match", reason, amount, confidence: m.confidence, matchId: m.id, exceptionIds: [], description: `Accept suggested match ${m.id}` });
+          set({ matches: get().matches.map((x) => (x.id === matchId ? { ...x, status: "pending_approval" } : x)), proposals: [...get().proposals, p] });
+          log({ action: "Accepted AI suggestion (sent for approval)", entityType: "match", entityId: m.id, before: "suggested", after: `pending approval (${p.id})`, reason });
+          return { ok: true, message: `${m.id} sent to the checker as ${p.id}${isHighRisk(p) ? " — flagged high-risk" : ""}.` };
+        },
+
+        rejectSuggestion: (matchId, reason) => {
+          const m = get().matches.find((x) => x.id === matchId);
+          if (!m || m.status !== "suggested") return { ok: false, message: "That suggestion is no longer open." };
+          if (!reason.trim()) return { ok: false, message: "A reason is required." };
+          const matches = get().matches.map((x) => (x.id === matchId ? { ...x, status: "rejected" as const } : x));
+          set({ matches });
+          const exc = exceptionsFor([...m.aIds, ...m.bIds], m.reconId, matches);
+          set({ exceptions: [...get().exceptions, ...exc] });
+          log({ action: "Rejected AI suggestion", entityType: "match", entityId: m.id, before: "suggested", after: `rejected → ${exc.map((e) => e.id).join(", ") || "no new exceptions"}`, reason });
+          recompute();
+          return { ok: true, message: `Suggestion rejected; ${exc.length} record${exc.length === 1 ? "" : "s"} moved to exceptions.` };
+        },
+
+        editSuggestion: (matchId, newCounterpartId, reason) => {
+          const s = get();
+          const m = s.matches.find((x) => x.id === matchId);
+          if (!m || m.status !== "suggested") return { ok: false, message: "That suggestion is no longer open." };
+          if (!reason.trim()) return { ok: false, message: "A reason is required." };
+          const tm = txMap();
+          const anchor = tm[m.aIds[0]];
+          const other = tm[newCounterpartId];
+          if (!anchor || !other) return { ok: false, message: "Counterpart not found." };
+          const score = scorePair(anchor, other);
+          const seq = s.seq.match + 1;
+          const edited: Match = { id: `M-MN-${seq}`, reconId: m.reconId, aIds: [anchor.id], bIds: [other.id], pass: "manual", confidence: score.confidence, status: "pending_approval" };
+          let matches = s.matches.map((x) => (x.id === matchId ? { ...x, status: "rejected" as const } : x));
+          matches = [...matches, edited];
+          set({ matches, seq: { ...get().seq, match: seq } });
+          const dropped = m.bIds.filter((id) => id !== other.id);
+          const exc = exceptionsFor(dropped, m.reconId, matches);
+          const p = newProposal({ type: "match", reason, amount: Math.max(anchor.amount, other.amount), confidence: score.confidence, matchId: edited.id, exceptionIds: [], description: `Edited match ${anchor.id} ↔ ${other.id} (was ${m.id})` });
+          set({ exceptions: [...get().exceptions, ...exc], proposals: [...get().proposals, p] });
+          log({ action: "Edited AI suggestion", entityType: "match", entityId: m.id, before: `${m.aIds.join("+")} ↔ ${m.bIds.join("+")}`, after: `${anchor.id} ↔ ${other.id} (${edited.id}, ${p.id})`, reason });
+          recompute();
+          return { ok: true, message: `Edited match sent for approval as ${p.id}.` };
+        },
+
+        proposeManualMatch: (excId, counterpartId, reason) => {
+          const s = get();
+          const e = s.exceptions.find((x) => x.id === excId);
+          if (!e) return { ok: false, message: "Exception not found." };
+          if (!reason.trim()) return { ok: false, message: "A reason is required for every manual match." };
+          const tm = txMap();
+          const t = tm[e.txnId];
+          const other = tm[counterpartId];
+          if (!t || !other) return { ok: false, message: "Counterpart not found." };
+          const score = scorePair(t, other);
+          const seq = s.seq.match + 1;
+          const aSide = sideOf(e.reconId, t.source) === "a";
+          const m: Match = { id: `M-MN-${seq}`, reconId: e.reconId, aIds: [aSide ? t.id : other.id], bIds: [aSide ? other.id : t.id], pass: "manual", confidence: score.confidence, status: "pending_approval" };
+          const otherExc = s.exceptions.find((x) => x.txnId === other.id && x.reconId === e.reconId && x.status !== "resolved" && x.status !== "written_off");
+          const ids = [e.id, ...(otherExc ? [otherExc.id] : [])];
+          const p = newProposal({ type: "match", reason, amount: Math.max(t.amount, other.amount), confidence: score.confidence, matchId: m.id, exceptionIds: ids, description: `Manual match ${t.id} ↔ ${other.id}` });
+          set({
+            matches: [...get().matches, m],
+            proposals: [...get().proposals, p],
+            exceptions: get().exceptions.map((x) => (ids.includes(x.id) ? { ...x, status: "proposed" } : x)),
+            seq: { ...get().seq, match: seq },
+          });
+          log({ action: "Proposed manual match", entityType: "exception", entityId: e.id, before: e.status, after: `proposed ${m.id} with ${other.id} (${p.id})`, reason });
+          return { ok: true, message: `Manual match sent for approval as ${p.id} (system score ${score.confidence}%).` };
+        },
+
+        proposeWriteOff: (excId, reason) => {
+          const e = get().exceptions.find((x) => x.id === excId);
+          if (!e) return { ok: false, message: "Exception not found." };
+          if (!reason.trim()) return { ok: false, message: "A reason is required for a write-off." };
+          if (e.status === "proposed") return { ok: false, message: "This exception already has a pending proposal." };
+          const t = txMap()[e.txnId];
+          const p = newProposal({ type: "write_off", reason, amount: e.amount, exceptionIds: [e.id], description: `Write off ${e.id} (${t?.text ?? ""})` });
+          set({ proposals: [...get().proposals, p], exceptions: get().exceptions.map((x) => (x.id === excId ? { ...x, status: "proposed" } : x)) });
+          log({ action: "Proposed write-off", entityType: "exception", entityId: e.id, before: e.status, after: `write-off ${inr(e.amount)} pending (${p.id})`, reason });
+          return { ok: true, message: `Write-off ${p.id} sent to the checker${needsFinance(p) ? " — needs Finance Controller sign-off too (above ₹1 L)" : ""}.` };
+        },
+
+        reassign: (excIds, userId, reason) => {
+          if (!reason.trim()) return { ok: false, message: "A reason is required." };
+          const before = Object.fromEntries(get().exceptions.filter((e) => excIds.includes(e.id)).map((e) => [e.id, e.assignee]));
+          set({ exceptions: get().exceptions.map((e) => (excIds.includes(e.id) ? { ...e, assignee: userId } : e)) });
+          for (const id of excIds) log({ action: "Reassigned exception", entityType: "assignment", entityId: id, before: USER_MAP[before[id] ?? ""]?.name ?? "Unassigned", after: USER_MAP[userId]?.name, reason });
+          return { ok: true, message: `${excIds.length} exception${excIds.length > 1 ? "s" : ""} assigned to ${USER_MAP[userId]?.name}.` };
+        },
+
+        addNote: (excId, text) => {
+          if (!text.trim()) return { ok: false, message: "Note is empty." };
+          const author = get().currentUser ?? "system";
+          set({
+            exceptions: get().exceptions.map((e) =>
+              e.id === excId ? { ...e, status: e.status === "open" ? "investigating" : e.status, notes: [...e.notes, { id: `${e.id}-n${e.notes.length + 1}`, author, at: now(), text }] } : e,
+            ),
+          });
+          log({ action: "Added note", entityType: "exception", entityId: excId, after: text.slice(0, 120) });
+          return { ok: true, message: "Note added." };
+        },
+
+        addAttachment: (excId, name) => {
+          set({ exceptions: get().exceptions.map((e) => (e.id === excId ? { ...e, attachments: [...e.attachments, name] } : e)) });
+          log({ action: "Attached evidence", entityType: "exception", entityId: excId, after: name });
+          return { ok: true, message: `${name} attached.` };
+        },
+
+        approve: (proposalId, comment) => {
+          const s = get();
+          const p = s.proposals.find((x) => x.id === proposalId);
+          const user = me();
+          if (!p) return { ok: false, message: "Proposal not found." };
+          const check = canApprove(p, user);
+          if (!check.ok) return { ok: false, message: check.reason };
+          const stage = p.status === "pending_finance" ? "finance" : "checker";
+          const approvals = [...p.approvals, { by: user.id, at: now(), stage: stage as "checker" | "finance" }];
+          if (stage === "checker" && needsFinance(p)) {
+            set({ proposals: s.proposals.map((x) => (x.id === p.id ? { ...x, approvals, status: "pending_finance" } : x)) });
+            log({ action: "Approved (stage 1 of 2)", entityType: "proposal", entityId: p.id, before: "pending", after: "pending Finance Controller", reason: comment });
+            return { ok: true, message: `${p.id} approved — routed to the Finance Controller for second approval (write-off above ₹1 L).` };
+          }
+          set({ proposals: get().proposals.map((x) => (x.id === p.id ? { ...x, approvals, status: "approved" } : x)) });
+          if (p.type === "match" && p.matchId) {
+            const m = get().matches.find((x) => x.id === p.matchId);
+            const recIds = m ? [...m.aIds, ...m.bIds] : [];
+            set({
+              matches: get().matches.map((x) => (x.id === p.matchId ? { ...x, status: "accepted" } : x)),
+              exceptions: get().exceptions.map((e) => (p.exceptionIds.includes(e.id) || (m && e.reconId === m.reconId && recIds.includes(e.txnId) && e.status !== "written_off") ? { ...e, status: "resolved" } : e)),
+            });
+          } else if (p.type === "write_off") {
+            set({ exceptions: get().exceptions.map((e) => (p.exceptionIds.includes(e.id) ? { ...e, status: "written_off" } : e)) });
+          } else if (p.type === "rule" && p.ruleId) {
+            set({ rules: get().rules.map((r) => (r.id === p.ruleId ? { ...r, state: "live", liveVersion: p.ruleVersion } : r)) });
+            log({ action: "Rule went live", entityType: "rule", entityId: p.ruleId, after: `v${p.ruleVersion}` });
+          }
+          log({ action: stage === "finance" ? "Approved (Finance sign-off)" : "Approved", entityType: "proposal", entityId: p.id, before: p.status, after: "approved", reason: comment });
+          recompute();
+          return { ok: true, message: `${p.id} approved.` };
+        },
+
+        reject: (proposalId, reason) => {
+          const s = get();
+          const p = s.proposals.find((x) => x.id === proposalId);
+          const user = me();
+          if (!p) return { ok: false, message: "Proposal not found." };
+          if (!reason.trim()) return { ok: false, message: "A reason is required to reject." };
+          const check = canApprove(p, user);
+          if (!check.ok) return { ok: false, message: check.reason };
+          set({ proposals: s.proposals.map((x) => (x.id === p.id ? { ...x, status: "rejected", rejection: { by: user.id, at: now(), reason } } : x)) });
+          if (p.type === "match" && p.matchId) {
+            const m = s.matches.find((x) => x.id === p.matchId);
+            set({ matches: get().matches.map((x) => (x.id === p.matchId ? { ...x, status: m?.pass === "manual" ? "rejected" : "suggested" } : x)) });
+          }
+          if (p.exceptionIds.length) set({ exceptions: get().exceptions.map((e) => (p.exceptionIds.includes(e.id) ? { ...e, status: "investigating" } : e)) });
+          if (p.type === "rule" && p.ruleId) set({ rules: get().rules.map((r) => (r.id === p.ruleId ? { ...r, state: r.liveVersion ? "live" : "draft" } : r)) });
+          log({ action: "Rejected", entityType: "proposal", entityId: p.id, before: p.status, after: "rejected", reason });
+          recompute();
+          return { ok: true, message: `${p.id} rejected and returned to ${USER_MAP[p.maker]?.name ?? p.maker}.` };
+        },
+
+        bulkApprove: (ids) => {
+          const s = get();
+          const ps = s.proposals.filter((p) => ids.includes(p.id));
+          const blocked = ps.filter(isHighRisk);
+          if (blocked.length) return { ok: false, message: `Bulk approve blocked: ${blocked.length} high-risk item${blocked.length > 1 ? "s" : ""} (${blocked.map((b) => b.id).join(", ")}) must be reviewed one at a time.` };
+          let n = 0;
+          for (const p of ps) if (get().approve(p.id, "Bulk approval (low risk)").ok) n++;
+          return { ok: true, message: `${n} low-risk item${n === 1 ? "" : "s"} approved.` };
+        },
+
+        applyAssignment: (plan) => {
+          const map = Object.fromEntries(plan.map((p) => [p.exceptionId, p]));
+          set({ exceptions: get().exceptions.map((e) => (map[e.id] ? { ...e, assignee: map[e.id].analystId } : e)) });
+          for (const p of plan) log({ action: "Auto-assigned exception", entityType: "assignment", entityId: p.exceptionId, before: "Unassigned", after: USER_MAP[p.analystId].name, reason: p.reason });
+          return { ok: true, message: `${plan.length} exceptions assigned by skill, load and complexity.` };
+        },
+
+        createRule: (name, process, conditions, note) => {
+          const id = `R-${Math.max(100, ...get().rules.map((r) => Number(r.id.slice(2)) || 0)) + 1}`;
+          const rule: MatchingRule = {
+            id,
+            name,
+            state: "draft",
+            currentVersion: 1,
+            versions: [{ version: 1, conditions, process, confidence: 90, createdBy: get().currentUser ?? "system", createdAt: now(), note }],
+          };
+          set({ rules: [...get().rules, rule] });
+          log({ action: "Created rule (draft)", entityType: "rule", entityId: rule.id, after: `${name} v1`, reason: note });
+          return rule.id;
+        },
+
+        updateRuleDraft: (ruleId, process, conditions, note) => {
+          const r = get().rules.find((x) => x.id === ruleId);
+          if (!r) return { ok: false, message: "Rule not found." };
+          if (r.state === "pending") return { ok: false, message: "This version is waiting for approval and can't be edited." };
+          const cur = r.versions.find((v) => v.version === r.currentVersion)!;
+          let rules: MatchingRule[];
+          let msg: string;
+          if (r.state === "draft") {
+            rules = get().rules.map((x) => (x.id === ruleId ? { ...x, versions: x.versions.map((v) => (v.version === x.currentVersion ? { ...v, process, conditions, note, backtest: undefined } : v)) } : x));
+            msg = `Draft v${r.currentVersion} updated.`;
+          } else {
+            const nv = Math.max(...r.versions.map((v) => v.version)) + 1;
+            rules = get().rules.map((x) =>
+              x.id === ruleId ? { ...x, state: "draft", currentVersion: nv, versions: [...x.versions, { version: nv, conditions, process, confidence: cur.confidence, createdBy: get().currentUser ?? "system", createdAt: now(), note }] } : x,
+            );
+            msg = `Draft v${nv} created — v${r.liveVersion} stays live until v${nv} is approved.`;
+          }
+          set({ rules });
+          log({ action: "Edited rule draft", entityType: "rule", entityId: ruleId, before: JSON.stringify(cur.conditions), after: JSON.stringify(conditions), reason: note });
+          return { ok: true, message: msg };
+        },
+
+        backtestRule: (ruleId) => {
+          const r = get().rules.find((x) => x.id === ruleId);
+          if (!r) return undefined;
+          const v = r.versions.find((x) => x.version === r.currentVersion)!;
+          const res = runBacktest(v.conditions, v.process);
+          set({ rules: get().rules.map((x) => (x.id === ruleId ? { ...x, versions: x.versions.map((y) => (y.version === x.currentVersion ? { ...y, backtest: res } : y)) } : x)) });
+          log({ action: "Backtested rule on last 30 days", entityType: "rule", entityId: `${ruleId} v${v.version}`, after: `+${res.extraMatches} matches, ${res.falseMatches} false, ${res.beforeRate}% → ${res.afterRate}%` });
+          return res;
+        },
+
+        submitRule: (ruleId, reason) => {
+          const r = get().rules.find((x) => x.id === ruleId);
+          if (!r) return { ok: false, message: "Rule not found." };
+          const v = r.versions.find((x) => x.version === r.currentVersion)!;
+          if (!v.backtest) return { ok: false, message: "Run the backtest first — rules can't go for approval untested." };
+          if (!reason.trim()) return { ok: false, message: "A reason is required." };
+          const p = newProposal({ type: "rule", reason, amount: 0, ruleId, ruleVersion: v.version, exceptionIds: [], description: `Put rule ${ruleId} v${v.version} (${r.name}) live` });
+          set({ rules: get().rules.map((x) => (x.id === ruleId ? { ...x, state: "pending" } : x)), proposals: [...get().proposals, p] });
+          log({ action: "Submitted rule for approval", entityType: "rule", entityId: ruleId, before: "draft", after: `pending (${p.id})`, reason });
+          return { ok: true, message: `${ruleId} v${v.version} submitted as ${p.id}. A different approver must sign it off.` };
+        },
+
+        rollbackRule: (ruleId, reason) => {
+          const r = get().rules.find((x) => x.id === ruleId);
+          if (!r || !r.liveVersion) return { ok: false, message: "Rule is not live." };
+          const prev = [...r.versions].filter((v) => v.version < r.liveVersion!).sort((a, b) => b.version - a.version)[0];
+          if (!prev) return { ok: false, message: "There is no earlier version to roll back to." };
+          set({ rules: get().rules.map((x) => (x.id === ruleId ? { ...x, state: "live", liveVersion: prev.version, currentVersion: prev.version } : x)) });
+          log({ action: "Rolled back rule", entityType: "rule", entityId: ruleId, before: `v${r.liveVersion} live`, after: `v${prev.version} live`, reason: reason || "One-click rollback" });
+          return { ok: true, message: `${ruleId} rolled back to v${prev.version}. Takes effect on the next run.` };
+        },
+
+        setApiKey: (key, use) => {
+          set({ apiKey: key.trim(), useClaude: use && !!key.trim() });
+          log({ action: use && key ? "Enabled Claude API mode" : "Using rule-based assistant", entityType: "system", entityId: "assistant" });
+        },
+        openException: (id) => set({ drawer: { type: "exception", id } }),
+        openMatch: (id) => set({ drawer: { type: "match", id } }),
+        closeDrawer: () => set({ drawer: null }),
+        setAssistant: (open) => set({ assistantOpen: open }),
+        setTour: (t) => set({ tour: { ...get().tour, ...t } }),
+        resetDemo: () => {
+          const theme = get().theme;
+          set({ ...initial(), theme, drawer: null, assistantOpen: false });
+        },
+      };
+    },
+    {
+      name: "reconai-state-v1",
+      version: 1,
+      storage: createJSONStorage(() => localStorage),
+      partialize: (s) => {
+        const { drawer, assistantOpen, ...rest } = s;
+        void drawer;
+        void assistantOpen;
+        return Object.fromEntries(Object.entries(rest).filter(([, v]) => typeof v !== "function")) as unknown as AppState;
+      },
+    },
+  ),
+);
+
+export const currentUserObj = () => USER_MAP[useApp.getState().currentUser ?? ""];

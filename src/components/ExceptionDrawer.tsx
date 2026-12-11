@@ -1,0 +1,309 @@
+import * as React from "react";
+import { toast } from "sonner";
+import { Brain, FileText, GitMerge, Lightbulb, MessageSquare, Paperclip, Send, Trash2, UserRoundCog } from "lucide-react";
+import type { ReconException } from "@/lib/types";
+import { ANALYSTS, BREAK_INFO, GL_ACCOUNTS, PROCESS_MAP, RECON_LABEL, userName, FINANCE_WRITE_OFF_LIMIT } from "@/lib/constants";
+import { bestCandidates, buildContext, slaOf } from "@/lib/classifier";
+import { fmtDateTime, inr } from "@/lib/format";
+import { useApp } from "@/store/useApp";
+import { useMe, useTxnMap } from "@/store/hooks";
+import { cn } from "@/lib/utils";
+import { Avatar, BreakBadge, Confidence, ReasonDialog, SlaBadge } from "./shared";
+import { RecordCard, RESULT_STYLE } from "./RecordView";
+import { AuditList } from "./AuditList";
+import { Badge } from "./ui/badge";
+import { Button } from "./ui/button";
+import { Dialog, SheetContent } from "./ui/dialog";
+import { NativeSelect, Textarea, Label } from "./ui/input";
+import { Tip } from "./ui/misc";
+
+export const EXC_STATUS: Record<ReconException["status"], { label: string; v: "default" | "warning" | "success" | "secondary" | "danger" }> = {
+  open: { label: "Open", v: "secondary" },
+  investigating: { label: "Investigating", v: "default" },
+  proposed: { label: "Fix proposed", v: "warning" },
+  resolved: { label: "Resolved", v: "success" },
+  written_off: { label: "Written off", v: "danger" },
+};
+
+export function ExceptionDrawer() {
+  const drawer = useApp((s) => s.drawer);
+  const close = useApp((s) => s.closeDrawer);
+  const exceptions = useApp((s) => s.exceptions);
+  const e = drawer?.type === "exception" ? exceptions.find((x) => x.id === drawer.id) : undefined;
+  return (
+    <Dialog open={!!e} onOpenChange={(o) => !o && close()}>
+      {e ? <ExceptionPanel e={e} /> : null}
+    </Dialog>
+  );
+}
+
+function ExceptionPanel({ e }: { e: ReconException }) {
+  const me = useMe();
+  const { txns, matches, audit, proposals, proposeManualMatch, proposeWriteOff, reassign, addNote, addAttachment } = useApp();
+  const tmap = useTxnMap();
+  const t = tmap[e.txnId];
+  const [dlg, setDlg] = React.useState<"match" | "writeoff" | "reassign" | null>(null);
+  const [cand, setCand] = React.useState<string>();
+  const [assignee, setAssignee] = React.useState(e.assignee ?? ANALYSTS[0].id);
+  const [note, setNote] = React.useState("");
+  const fileRef = React.useRef<HTMLInputElement>(null);
+  const candidates = React.useMemo(() => (t ? bestCandidates(t, e.reconId, buildContext(txns, matches), 3) : []), [t, e.reconId, txns, matches]);
+  const related = proposals.filter((p) => p.exceptionIds.includes(e.id));
+  const history = audit.filter((a) => a.entityId === e.id || related.some((p) => p.id === a.entityId));
+  const actionable = e.status === "open" || e.status === "investigating";
+  const isManager = me?.role === "manager";
+  const canPropose = me && me.role !== "controller" && actionable;
+  const result = (r: { ok: boolean; message: string }) => {
+    (r.ok ? toast.success : toast.error)(r.message);
+    if (r.ok) setDlg(null);
+  };
+  if (!t) return null;
+  const info = BREAK_INFO[e.rootCause.type];
+
+  return (
+    <SheetContent
+      title={
+        <span className="flex flex-wrap items-center gap-2">
+          {e.id} · <span className="num">{inr(e.amount)}</span> <BreakBadge type={e.rootCause.type} /> <SlaBadge sla={slaOf(e.ageDays)} age={e.ageDays} />
+        </span>
+      }
+      description={
+        <span className="flex flex-wrap items-center gap-2">
+          {RECON_LABEL[e.reconId]} · {PROCESS_MAP[e.process].name} · GL {e.glAccount} {GL_ACCOUNTS[e.glAccount]} <Badge variant={EXC_STATUS[e.status].v}>{EXC_STATUS[e.status].label}</Badge>
+        </span>
+      }
+    >
+      <div className="grid gap-6 p-6 lg:grid-cols-[1.25fr_1fr]">
+        <div className="space-y-6">
+          <div className="rounded-lg border border-primary/25 bg-primary/5 p-4">
+            <div className="mb-2 flex items-center justify-between">
+              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
+                <Brain className="h-3.5 w-3.5" /> AI root-cause hint
+              </p>
+              <Confidence value={e.rootCause.confidence} />
+            </div>
+            <p className="font-semibold" style={{ color: info.color }}>
+              {info.label}
+            </p>
+            <p className="mt-1 text-sm">{e.rootCause.reason}</p>
+            <div className="mt-3 flex gap-2 rounded-md bg-card p-2.5 text-sm">
+              <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+              <span>
+                <b>Suggested fix:</b> {e.suggestedFix}
+              </span>
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-2 text-sm font-semibold">Unmatched record</p>
+            <RecordCard t={t} />
+          </div>
+
+          <div>
+            <p className="mb-2 text-sm font-semibold">Candidate matches</p>
+            {candidates.length === 0 ? (
+              <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">No plausible counterpart on the other side — consistent with “{info.short}”.</p>
+            ) : (
+              <div className="space-y-2">
+                {candidates.map(({ txn, score }) => (
+                  <div key={txn.id} className={cn("rounded-lg border p-3", cand === txn.id && "border-primary ring-1 ring-primary/40")}>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs">{txn.id}</span>
+                      <span className="flex-1 truncate text-xs text-muted-foreground">{txn.text}</span>
+                      <span className="text-sm font-medium num">{inr(txn.amount)}</span>
+                      <Confidence value={score.confidence} />
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {score.breakdown.map((f) => (
+                        <Tip key={f.field} content={f.note}>
+                          <span className={cn("rounded-full border px-2 py-0.5 text-[11px]", RESULT_STYLE[f.result])}>{f.field}</span>
+                        </Tip>
+                      ))}
+                      {canPropose ? (
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          className="ml-auto"
+                          onClick={() => {
+                            setCand(txn.id);
+                            setDlg("match");
+                          }}
+                        >
+                          <GitMerge /> Propose match
+                        </Button>
+                      ) : null}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div>
+            <p className="mb-2 text-sm font-semibold">History</p>
+            <AuditList entries={history} empty="Created by the reconciliation run. No manual actions yet." />
+          </div>
+        </div>
+
+        <div className="space-y-6">
+          <div className="rounded-lg border bg-card p-4">
+            <p className="mb-3 text-sm font-semibold">Actions</p>
+            <div className="grid gap-2">
+              <Tip content={!canPropose ? (me?.role === "controller" ? "Finance approves; analysts and managers propose." : "This exception already has a pending or final decision.") : "Pick a candidate on the left, or choose here"}>
+                <span>
+                  <Button className="w-full justify-start" variant="outline" disabled={!canPropose || !candidates.length} onClick={() => { setCand(candidates[0]?.txn.id); setDlg("match"); }}>
+                    <GitMerge /> Propose match
+                  </Button>
+                </span>
+              </Tip>
+              <Tip content={!canPropose ? "Not available for this exception / role" : e.amount > FINANCE_WRITE_OFF_LIMIT ? "Above ₹1 L: needs checker and Finance Controller approval" : "Needs checker approval"}>
+                <span>
+                  <Button className="w-full justify-start" variant="outline" disabled={!canPropose} onClick={() => setDlg("writeoff")} data-tour="propose-writeoff">
+                    <Trash2 /> Propose write-off
+                  </Button>
+                </span>
+              </Tip>
+              <Tip content={isManager ? "" : "Only the Recon Manager reassigns work"}>
+                <span>
+                  <Button className="w-full justify-start" variant="outline" disabled={!isManager || !actionable} onClick={() => setDlg("reassign")}>
+                    <UserRoundCog /> Reassign
+                  </Button>
+                </span>
+              </Tip>
+            </div>
+            <div className="mt-4 flex items-center gap-2 border-t pt-3 text-sm">
+              <Avatar userId={e.assignee} size={26} />
+              <div className="leading-tight">
+                <p className="font-medium">{userName(e.assignee)}</p>
+                <p className="text-xs text-muted-foreground">Assignee · complexity {"●".repeat(e.complexity)}{"○".repeat(3 - e.complexity)}</p>
+              </div>
+            </div>
+            {related.length ? (
+              <div className="mt-3 space-y-1 border-t pt-3 text-xs">
+                {related.map((p) => (
+                  <p key={p.id}>
+                    <span className="font-mono">{p.id}</span> · {p.type === "write_off" ? "write-off" : "match"} ·{" "}
+                    <Badge variant={p.status === "approved" ? "success" : p.status === "rejected" ? "danger" : "warning"}>{p.status.replace("_", " ")}</Badge>
+                  </p>
+                ))}
+              </div>
+            ) : null}
+          </div>
+
+          <div className="rounded-lg border bg-card p-4">
+            <p className="mb-3 flex items-center gap-1.5 text-sm font-semibold">
+              <MessageSquare className="h-4 w-4" /> Notes ({e.notes.length})
+            </p>
+            <div className="max-h-72 space-y-3 overflow-y-auto scroll-thin">
+              {e.notes.map((n) => (
+                <div key={n.id} className="flex gap-2">
+                  <Avatar userId={n.author} size={24} />
+                  <div className="flex-1 rounded-lg bg-secondary/70 px-3 py-2 text-sm">
+                    <p className="text-xs text-muted-foreground">
+                      <span className="font-medium text-foreground">{userName(n.author)}</span> · {fmtDateTime(n.at)}
+                    </p>
+                    <p className="mt-0.5">{n.text}</p>
+                  </div>
+                </div>
+              ))}
+              {!e.notes.length ? <p className="text-sm text-muted-foreground">No notes yet. Record what you checked so the next person doesn't repeat it.</p> : null}
+            </div>
+            <div className="mt-3 flex gap-2">
+              <Textarea value={note} onChange={(ev) => setNote(ev.target.value)} placeholder="Add a note…" className="min-h-[38px]" />
+              <Button
+                size="icon"
+                aria-label="Add note"
+                disabled={!note.trim()}
+                onClick={() => {
+                  const r = addNote(e.id, note);
+                  if (r.ok) {
+                    setNote("");
+                    toast.success("Note added");
+                  }
+                }}
+              >
+                <Send />
+              </Button>
+            </div>
+          </div>
+
+          <div className="rounded-lg border bg-card p-4">
+            <p className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
+              <Paperclip className="h-4 w-4" /> Attachments ({e.attachments.length})
+            </p>
+            {e.attachments.map((a) => (
+              <p key={a} className="flex items-center gap-1.5 text-sm">
+                <FileText className="h-3.5 w-3.5 text-muted-foreground" /> {a}
+              </p>
+            ))}
+            <Button size="sm" variant="outline" className="mt-2" onClick={() => fileRef.current?.click()}>
+              <Paperclip /> Attach evidence
+            </Button>
+            <input
+              ref={fileRef}
+              type="file"
+              className="hidden"
+              onChange={(ev) => {
+                const f = ev.target.files?.[0];
+                if (f) toast.success(addAttachment(e.id, f.name).message, { description: "Demo: only the file name is recorded (no server)." });
+                ev.target.value = "";
+              }}
+            />
+            <p className="mt-2 text-xs text-muted-foreground">Placeholder — in production, files go to the document store; here only the name is logged.</p>
+          </div>
+        </div>
+      </div>
+
+      <ReasonDialog
+        open={dlg === "match"}
+        onOpenChange={(o) => !o && setDlg(null)}
+        title={`Propose match for ${e.id}`}
+        description={cand ? `Match ${t.id} with ${cand}. A checker must approve it.` : "Choose a candidate."}
+        confirmLabel="Send for approval"
+        presets={["Same customer and amount; reference format differs.", "Confirmed with switch MIS report."]}
+        onConfirm={(r) => cand && result(proposeManualMatch(e.id, cand, r))}
+      >
+        <NativeSelect value={cand} onChange={(ev) => setCand(ev.target.value)} aria-label="Counterpart">
+          {candidates.map((c) => (
+            <option key={c.txn.id} value={c.txn.id}>
+              {c.txn.id} · {inr(c.txn.amount)} · score {c.score.confidence}%
+            </option>
+          ))}
+        </NativeSelect>
+      </ReasonDialog>
+      <ReasonDialog
+        open={dlg === "writeoff"}
+        onOpenChange={(o) => !o && setDlg(null)}
+        title={`Propose write-off of ${inr(e.amount)}`}
+        destructive
+        description={
+          <span>
+            {e.id} · {t.text}. Write-offs are always high-risk. {e.amount > FINANCE_WRITE_OFF_LIMIT ? <b>Above ₹1 L: the Recon Manager approves first, then the Finance Controller.</b> : "The Recon Manager must approve."}
+          </span>
+        }
+        confirmLabel="Propose write-off"
+        presets={["Remitter untraceable after 3 follow-ups with sending bank; unclaimed beyond policy window.", "Immaterial difference; cost of investigation exceeds amount."]}
+        onConfirm={(r) => result(proposeWriteOff(e.id, r))}
+      />
+      <ReasonDialog
+        open={dlg === "reassign"}
+        onOpenChange={(o) => !o && setDlg(null)}
+        title={`Reassign ${e.id}`}
+        confirmLabel="Reassign"
+        presets={["Needs a specialist on this process.", "Balancing team workload."]}
+        onConfirm={(r) => result(reassign([e.id], assignee, r))}
+      >
+        <div className="grid gap-1.5">
+          <Label>Assign to</Label>
+          <NativeSelect value={assignee} onChange={(ev) => setAssignee(ev.target.value)}>
+            {ANALYSTS.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name} — {Math.round((a.skills?.[e.process] ?? 0) * 100)}% {PROCESS_MAP[e.process].short} skill
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+      </ReasonDialog>
+    </SheetContent>
+  );
+}
