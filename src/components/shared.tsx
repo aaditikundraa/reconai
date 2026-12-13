@@ -131,7 +131,7 @@ export function Pager({ page, pages, setPage, total, pageSize }: { page: number;
 
 /** Dialog that insists on a reason (interview finding: "no consistent record of why I matched something"). */
 export function ReasonDialog({
-  open, onOpenChange, title, description, confirmLabel = "Submit", onConfirm, destructive, presets = [], children, minLength = 8,
+  open, onOpenChange, title, description, confirmLabel = "Submit", onConfirm, destructive, presets = [], children, minLength = 8, initialReason = "",
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -143,11 +143,13 @@ export function ReasonDialog({
   presets?: string[];
   children?: React.ReactNode;
   minLength?: number;
+  /** pre-filled reason (e.g. from a similar past case); the user can still edit it */
+  initialReason?: string;
 }) {
-  const [reason, setReason] = React.useState("");
+  const [reason, setReason] = React.useState(initialReason);
   React.useEffect(() => {
-    if (open) setReason("");
-  }, [open]);
+    if (open) setReason(initialReason);
+  }, [open, initialReason]);
   const ok = reason.trim().length >= minLength;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

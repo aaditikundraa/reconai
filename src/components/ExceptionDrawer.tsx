@@ -1,6 +1,8 @@
 import * as React from "react";
 import { toast } from "sonner";
-import { Brain, FileText, GitMerge, Lightbulb, MessageSquare, Paperclip, Send, Trash2, UserRoundCog } from "lucide-react";
+import { Brain, FileText, GitMerge, History as HistoryIcon, Info, Lightbulb, MessageSquare, Paperclip, Send, Trash2, UserRoundCog, Wand2 } from "lucide-react";
+import { buildIndex, topSimilar } from "@/lib/similarity";
+import { PAST_CASES, type PastCase } from "@/lib/seed/pastCases";
 import type { ReconException } from "@/lib/types";
 import { ANALYSTS, BREAK_INFO, GL_ACCOUNTS, PROCESS_MAP, RECON_LABEL, userName, FINANCE_WRITE_OFF_LIMIT } from "@/lib/constants";
 import { bestCandidates, buildContext, slaOf } from "@/lib/classifier";
@@ -26,6 +28,8 @@ export const EXC_STATUS: Record<ReconException["status"], { label: string; v: "d
   written_off: { label: "Written off", v: "danger" },
 };
 
+const PAST_INDEX = buildIndex(PAST_CASES);
+
 export function ExceptionDrawer() {
   const drawer = useApp((s) => s.drawer);
   const close = useApp((s) => s.closeDrawer);
@@ -48,6 +52,7 @@ function ExceptionPanel({ e }: { e: ReconException }) {
   const [cand, setCand] = React.useState<string>();
   const [assignee, setAssignee] = React.useState(e.assignee ?? ANALYSTS[0].id);
   const [note, setNote] = React.useState("");
+  const [prefill, setPrefill] = React.useState("");
   const fileRef = React.useRef<HTMLInputElement>(null);
   const candidates = React.useMemo(() => (t ? bestCandidates(t, e.reconId, buildContext(txns, matches), 3) : []), [t, e.reconId, txns, matches]);
   const related = proposals.filter((p) => p.exceptionIds.includes(e.id));
@@ -57,7 +62,18 @@ function ExceptionPanel({ e }: { e: ReconException }) {
   const canPropose = me && me.role !== "controller" && actionable;
   const result = (r: { ok: boolean; message: string }) => {
     (r.ok ? toast.success : toast.error)(r.message);
-    if (r.ok) setDlg(null);
+    if (r.ok) {
+      setDlg(null);
+      setPrefill("");
+    }
+  };
+  const similar = React.useMemo(() => (t ? topSimilar({ narration: t.text, breakType: e.rootCause.type, amount: e.amount, process: e.process }, PAST_INDEX, 3) : []), [t, e.rootCause.type, e.amount, e.process]);
+  const applyFix = (c: PastCase) => {
+    setPrefill(`Same fix as ${c.id} (${c.resolution.toLowerCase()}): ${c.note}`);
+    if (c.action === "match") {
+      setCand(candidates[0]?.txn.id);
+      setDlg("match");
+    } else setDlg("writeoff");
   };
   if (!t) return null;
   const info = BREAK_INFO[e.rootCause.type];
@@ -139,6 +155,48 @@ function ExceptionPanel({ e }: { e: ReconException }) {
                 ))}
               </div>
             )}
+          </div>
+
+          <div data-tour="similar-cases">
+            <p className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
+              <HistoryIcon className="h-4 w-4 text-primary" /> AI suggestion based on past resolutions
+              <Tip content="ReconAI compares this exception with 40 resolved cases using TF-IDF cosine similarity over the narration words (reference numbers removed), the break type (weighted 3×), the amount band (under ₹10 K / ₹10 K–₹1 L / ₹1 L–₹10 L / above ₹10 L, weighted 2×) and the process. Rare words count more than common ones. “Apply same fix” only pre-fills a proposal — a checker still approves it.">
+                <Info className="h-3.5 w-3.5 cursor-help text-muted-foreground" aria-label="How similarity is calculated" />
+              </Tip>
+            </p>
+            <div className="space-y-2">
+              {similar.map(({ item: c, score, shared }) => {
+                const disabled = !canPropose || (c.action === "match" && !candidates.length);
+                const firstEnabled = similar.find((x) => canPropose && !(x.item.action === "match" && !candidates.length))?.item.id === c.id;
+                return (
+                  <div key={c.id} className="rounded-lg border p-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-xs font-semibold text-primary num">{Math.round(score * 100)}% similar</span>
+                      <span className="font-mono text-xs text-muted-foreground">{c.id}</span>
+                      <BreakBadge type={c.breakType} />
+                      <span className="ml-auto text-sm font-medium num">{inr(c.amount, { decimals: false })}</span>
+                    </div>
+                    <p className="mt-1.5 truncate font-mono text-[12px] text-muted-foreground">{c.narration}</p>
+                    <p className="mt-1.5 text-sm">
+                      <b>{c.resolution}.</b> {c.note}
+                    </p>
+                    <div className="mt-2 flex flex-wrap items-end gap-2 text-[11px] text-muted-foreground">
+                      <span className="min-w-0 flex-1">
+                        Resolved by {userName(c.resolvedBy)} · approved by {userName(c.approvedBy)} · {c.resolvedOn}
+                        <span className="block">Shared: {shared.join(" · ")}</span>
+                      </span>
+                      <Tip content={!canPropose ? "Only makers can propose fixes for open exceptions" : disabled ? "No candidate counterpart today, so a match can't be proposed" : `Pre-fills a ${c.action === "match" ? "match" : "write-off"} proposal with this resolution — a checker still approves it`}>
+                        <span className="ml-auto">
+                          <Button size="xs" variant="outline" disabled={disabled} onClick={() => applyFix(c)} data-tour={firstEnabled ? "apply-fix" : undefined}>
+                            <Wand2 /> Apply same fix
+                          </Button>
+                        </span>
+                      </Tip>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           <div>
@@ -268,7 +326,8 @@ function ExceptionPanel({ e }: { e: ReconException }) {
 
       <ReasonDialog
         open={dlg === "match"}
-        onOpenChange={(o) => !o && setDlg(null)}
+        onOpenChange={(o) => { if (!o) { setDlg(null); setPrefill(""); } }}
+        initialReason={prefill}
         title={`Propose match for ${e.id}`}
         description={cand ? `Match ${t.id} with ${cand}. A checker must approve it.` : "Choose a candidate."}
         confirmLabel="Send for approval"
@@ -285,7 +344,8 @@ function ExceptionPanel({ e }: { e: ReconException }) {
       </ReasonDialog>
       <ReasonDialog
         open={dlg === "writeoff"}
-        onOpenChange={(o) => !o && setDlg(null)}
+        onOpenChange={(o) => { if (!o) { setDlg(null); setPrefill(""); } }}
+        initialReason={prefill}
         title={`Propose write-off of ${inr(e.amount)}`}
         destructive
         description={
