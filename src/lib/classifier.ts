@@ -122,6 +122,8 @@ export function suggestedFix(t: Txn, rc: RootCause): string {
       return "Book the MDR + GST difference to fee expense (GL 6105) and match on the net amount.";
     case "UNKNOWN_SUSPENSE":
       return "Request remitter details from the sending bank; if unclaimed after 30 days, propose a write-off / transfer to unclaimed deposits.";
+    case "FILE_NOT_RECEIVED":
+      return "Ask the source team for a resend and load the file from the Workbench; escalate if it is not received by cut-off.";
   }
 }
 

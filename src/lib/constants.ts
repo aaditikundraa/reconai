@@ -90,7 +90,11 @@ export const BREAK_INFO: Record<BreakType, { label: string; short: string; color
   DUPLICATE: { label: "Duplicate posting", short: "Duplicate", color: "#ef4444", finance: "Wrong posting" },
   AMOUNT_DIFF: { label: "Amount difference (fees/GST)", short: "Amount diff", color: "#eab308", finance: "Wrong posting" },
   UNKNOWN_SUSPENSE: { label: "Unknown / suspense", short: "Unknown", color: "#64748b", finance: "Unknown" },
+  FILE_NOT_RECEIVED: { label: "Source file not received", short: "File missing", color: "#be185d", finance: "Missing settlement" },
 };
+
+/** Break types found on individual records (FILE_NOT_RECEIVED is raised per file, not per record). */
+export const RECORD_BREAK_TYPES = (Object.keys(BREAK_INFO) as BreakType[]).filter((t) => t !== "FILE_NOT_RECEIVED");
 
 export const BREAK_TYPES = Object.keys(BREAK_INFO) as BreakType[];
 

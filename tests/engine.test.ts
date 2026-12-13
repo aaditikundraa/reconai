@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { detected, plantedGroups, result, seed, txns } from "./helpers";
-import { BREAK_TYPES, AUTO_MATCH_THRESHOLD } from "../src/lib/constants";
+import { RECORD_BREAK_TYPES as BREAK_TYPES, AUTO_MATCH_THRESHOLD } from "../src/lib/constants";
 import { explainMatch, ruleMatches, scorePair, subsetSum, runMatching } from "../src/lib/matching/engine";
 import { extractRefTokens, txnId } from "../src/lib/normalize";
 import type { Txn } from "../src/lib/types";

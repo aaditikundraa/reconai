@@ -138,7 +138,7 @@ export function answerRuleBased(question: string, s: AssistantInput): string {
   if (/match\s*rate|matched|how (much|many).*match|progress|complete/.test(q)) {
     const procs = detectProcesses(q);
     const set = procs ?? PROCESSES.map((p) => p.code);
-    const recs = Object.values(s.txns).filter((t) => set.includes(t.process));
+    const recs = Object.values(s.txns).filter((t) => t.row > 0 && set.includes(t.process));
     const ids = new Set(recs.map((r) => r.id));
     const doneIds = new Set<string>();
     for (const m of s.matches) if (m.status === "auto" || m.status === "accepted") for (const id of [...m.aIds, ...m.bIds]) if (ids.has(id)) doneIds.add(id);

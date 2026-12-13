@@ -1,3 +1,4 @@
+import { FILE_TXNS } from "@/lib/expectedFiles";
 import { useMemo } from "react";
 import { useApp } from "./useApp";
 import { USER_MAP } from "@/lib/constants";
@@ -14,7 +15,7 @@ export const useMe = () => {
 
 export const useTxnMap = () => {
   const txns = useApp((s) => s.txns);
-  return useMemo(() => Object.fromEntries(txns.map((t) => [t.id, t])) as Record<string, Txn>, [txns]);
+  return useMemo(() => ({ ...FILE_TXNS, ...Object.fromEntries(txns.map((t) => [t.id, t])) }) as Record<string, Txn>, [txns]);
 };
 
 export const useThreeWay = () => {

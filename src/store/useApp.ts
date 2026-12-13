@@ -22,6 +22,7 @@ import { canApprove, isHighRisk, needsFinance } from "@/lib/approvals";
 import { backtest as runBacktest } from "@/lib/history";
 import type { AssignmentPlanItem } from "@/lib/assign";
 import { inr } from "@/lib/format";
+import { fileChecklist, fileExceptions, hm } from "@/lib/expectedFiles";
 
 export interface Result {
   ok: boolean;
@@ -51,6 +52,8 @@ interface Persisted {
   /** last notified escalation level per exception, and suspense items already announced */
   escSnapshot: Record<string, number>;
   suspenseSeen: string[];
+  /** late/missing source files already announced */
+  fileAlerts: string[];
   processes: ProcessDef[];
   tour: { active: boolean; step: number };
   baseline?: { matchRate: number; openValue: number; suspense: number };
@@ -125,6 +128,7 @@ const initial = (): Persisted => {
     outbox: [],
     escSnapshot: {},
     suspenseSeen: [],
+    fileAlerts: [],
     processes: PREBUILT_PROCESSES,
     tour: { active: false, step: 0 },
   };
@@ -256,6 +260,22 @@ export const useApp = create<AppState>()(
         return out;
       };
 
+      /** Announce late/missing files once each (Ops Manager + Analyst). */
+      const fileSweep = (fileExc: ReconException[]) => {
+        const rows = fileChecklist(get().files).filter((r) => (r.status === "Late" || r.status === "Missing") && !get().fileAlerts.includes(`${r.id}:${r.status}`));
+        if (!rows.length) return;
+        for (const r of rows) {
+          const e = fileExc.find((x) => x.txnId === r.id);
+          notify(["robin", "keshav"], {
+            kind: "file",
+            title: `${r.status === "Missing" ? "Missing" : "Late"} file: ${r.name}`,
+            body: `${r.name} (${r.processLabel}) was expected at ${hm(r.expected)} and has not arrived — ${r.note}.${e ? ` Raised ${e.id} (source file not received), about ${inr(e.amount)} waiting on it.` : ""}`,
+            link: e ? excLink(e.id) : "/workbench",
+          }, { head: ["File", "Process", "Expected", "Status"], rows: [[r.name, r.processLabel, hm(r.expected), `${r.status} (${r.note})`]] });
+        }
+        set({ fileAlerts: [...get().fileAlerts, ...rows.map((r) => `${r.id}:${r.status}`)] });
+      };
+
       return {
         ...initial(),
         drawer: null,
@@ -302,6 +322,10 @@ export const useApp = create<AppState>()(
           const layer = applyDemoLayer(out.exceptions, out.matches.map((m) => ({ ...m, runId })), Object.fromEntries(s.txns.map((t) => [t.id, t])));
           const firstRun = !s.hasRun;
           const proposals = [...layer.proposals, seedRuleProposal(s.rules)].filter((p) => p.type !== "rule" || s.rules.find((r) => r.id === p.ruleId)?.state === "pending");
+          // late or missing source files become exceptions too (root cause: source file not received)
+          let excSeq = s.seq.exc;
+          const fileExc = fileExceptions(fileChecklist(s.files), () => `EXC-${++excSeq}`).map((e) => ({ ...e, assignee: "robin" }));
+          layer.exceptions = [...layer.exceptions, ...fileExc];
           const summary = { ...summarize(s.txns, layer.matches, layer.exceptions), durationMs: out.summary.durationMs, byPass: out.summary.byPass };
           const suspense = layer.exceptions.filter((e) => e.glAccount === "2190").reduce((a, e) => a + e.amount, 0);
           const matchedRecords = Object.values(summary.byRecon).reduce((a, r) => a + r.matched, 0);
@@ -318,7 +342,7 @@ export const useApp = create<AppState>()(
           const stale = s.proposals.filter((p) => p.type === "run_rollback" && (p.status === "pending" || p.status === "pending_finance")).map((p) => p.id);
           set({
             runs: [...s.runs.map((r) => (r.status === "active" || r.status === "rollback_pending" ? { ...r, status: "superseded" as const } : r)), run],
-            seq: { ...get().seq, run: runSeq },
+            seq: { ...get().seq, run: runSeq, exc: excSeq },
             matches: layer.matches.map((m) => ({ ...m, runId: m.runId ?? runId })),
             exceptions: layer.exceptions,
             proposals: [...proposals, ...s.proposals.filter((p) => stale.includes(p.id)).map((p) => ({ ...p, status: "rejected" as const, rejection: { by: "system", at: now(), reason: `Superseded by ${runId}` } }))],
@@ -345,6 +369,7 @@ export const useApp = create<AppState>()(
           }
           escalationSweep(`Run ${runId}`);
           suspenseSweep();
+          fileSweep(fileExc);
           return summary;
         },
 
@@ -723,7 +748,7 @@ export const useApp = create<AppState>()(
     },
     {
       name: "reconai-state-v1",
-      version: 2,
+      version: 3,
       // Phase 2 added new state; older saved demos start fresh (keeping the theme).
       migrate: () => ({ ...initial() }) as unknown as AppState,
       storage: createJSONStorage(() => localStorage),

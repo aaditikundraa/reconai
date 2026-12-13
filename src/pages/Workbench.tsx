@@ -1,3 +1,4 @@
+import { TodaysFiles } from "@/components/TodaysFiles";
 import * as React from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
@@ -53,7 +54,7 @@ function RunDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: bo
     `${txns.length.toLocaleString("en-IN")} records from 4 files`,
     "Dates → ISO, amounts → ₹, RRN/UTR extracted from narrations; failed switch txns excluded",
     "Exact → fuzzy reference → amount + date → live rules → one-to-many → reversal",
-    summary ? `${summary.exceptions} exceptions classified into 8 break types` : "Root-cause classifier on every unmatched record",
+    summary ? `${summary.exceptions} exceptions classified by root cause (8 break types + missing files)` : "Root-cause classifier on every unmatched record",
     summary ? `Finished in ${(summary.durationMs / 1000).toFixed(2)}s of compute` : "",
   ];
   return (
@@ -152,7 +153,7 @@ export default function Workbench() {
 
   const tryV2 = async () => {
     try {
-      const p = await fetchSample("switch_file_v2.csv");
+      const p = await fetchSample("switch_file_v2_changed_format.csv");
       setQueue((q) => [...q, { file: p, mapping: mapFile(p, templates) }]);
     } catch (e) {
       toast.error(String(e));
@@ -191,7 +192,7 @@ export default function Workbench() {
       <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
         <Card>
           <CardHeader>
-            <CardTitle>Today's files</CardTitle>
+            <CardTitle>Load files</CardTitle>
             <CardDescription>Drag & drop CSV or XLSX. Any column layout — the AI mapper works out which file it is.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -255,7 +256,7 @@ export default function Workbench() {
                 <Wand2 className="h-4 w-4" /> Switch vendor changed their file layout? Try it.
               </span>
               <Button size="sm" variant="outline" onClick={tryV2} data-tour="try-v2">
-                <FileUp /> Load switch_file_v2.csv
+                <FileUp /> Load switch_file_v2_changed_format.csv
               </Button>
             </div>
           </CardContent>
@@ -335,6 +336,8 @@ export default function Workbench() {
           </Card>
         </div>
       </div>
+
+      <TodaysFiles className="mt-5" />
 
       {summary ? (
         <Card className="mt-5">

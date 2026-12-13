@@ -52,7 +52,7 @@ Switch roles any time from the avatar menu (top right). **Maker-checker:** nobod
 
 | | Feature | Where |
 | --- | --- | --- |
-| A | Upload CSV/XLSX, AI field mapping with confidence, editable, saved templates; detects a *changed* switch file (“format changed: 3 columns renamed”) | Workbench → *Load switch_file_v2.csv* |
+| A | Upload CSV/XLSX, AI field mapping with confidence, editable, saved templates; detects a *changed* switch file (“format changed: 3 columns renamed”) | Workbench → *Load switch_file_v2_changed_format.csv* |
 | B | Multi-pass matching engine with animated stepper: exact → fuzzy reference → amount + date → live rules → one-to-many → reversal | Workbench → *Run reconciliation* |
 | C | Explainable matches: green/amber/red fields, plain-English explanation, contribution chart; under 95% is never auto-accepted | Suggested matches |
 | D | Exception queue: filters, search, sort, bulk actions, AI root cause, suggested fix, ageing, SLA, assignee; detail drawer with candidates, notes, attachments, history; mandatory reasons | Exceptions |
@@ -76,7 +76,7 @@ All AI features are deterministic and rule-based, so the demo behaves the same e
 
 ### Seed data
 
-`public/sample-data/` holds Northwind's T+1 files for business date **10-Dec-2026**: `bank_statement.csv`, `switch_file.csv`, `general_ledger.csv` and `card_settlement.csv`, plus `switch_file_v2.csv` (same data, renamed and reordered columns). About 82% matches cleanly. The rest are planted breaks of all 8 types:
+`public/sample-data/` holds Northwind's T+1 files for business date **10-Dec-2026**: `bank_statement.csv`, `switch_file.csv`, `general_ledger.csv` and `card_settlement.csv`, plus `switch_file_v2_changed_format.csv` (same data, renamed and reordered columns). About 82% matches cleanly. The rest are planted breaks of all 8 types:
 
 1. Reference mismatch (truncated / embedded RRN)
 2. One-to-many (a Visa pooled credit of ~₹2.4 L = several merchant settlements)
@@ -94,7 +94,7 @@ All AI features are deterministic and rule-based, so the demo behaves the same e
 The fastest path is the **Start guided demo** button on the landing page. It does all of this with *Do it for me* buttons and a “Why this exists” interview quote on every step. To test by hand:
 
 1. **Open the app → choose Robin Malik.** You land on the Workbench.
-2. **Click *Load sample files*.** Four files are recognised and auto-mapped (≈99% confidence). Click *Load switch_file_v2.csv* (the vendor changed their layout): the banner reads *“Recognised as Switch File (format changed: 3 columns renamed)”*, and every mapping can be edited.
+2. **Click *Load sample files*.** Four files are recognised and auto-mapped (≈99% confidence). Click *Load switch_file_v2_changed_format.csv* (the vendor changed their layout): the banner reads *“Recognised as Switch File (format changed: 3 columns renamed)”*, and every mapping can be edited.
 3. **Click *Run reconciliation*.** The stepper finishes in under 3 seconds: ~84% match rate, ~100 AI suggestions, 38 exceptions.
 4. **Click *Review suggestions*, then open any match.** Check the field-by-field colours, the plain-English explanation and the contribution chart. Accept, edit or reject it: each needs a reason.
 5. **Go to Exceptions and open EXC-1005 (₹3,00,000, NEFT suspense).** Read the AI root cause and suggested fix, then click *Propose write-off* and enter a reason.

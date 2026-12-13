@@ -1,4 +1,4 @@
-/** 40 resolved historical exceptions (fictional, Northwind Bank, Sep–Nov 2026) used for "similar past cases". */
+/** 42 resolved historical exceptions (fictional, Northwind Bank, Sep–Nov 2026) used for "similar past cases". */
 import type { BreakType, ProcessCode } from "../types";
 
 export interface PastCase {
@@ -67,6 +67,9 @@ const ROWS: Row[] = [
   ["REVERSAL", "ATM", "ATM REVERSAL CASH NOT DISPENSED", 10000, "match", "Paired original with reversal", "arjun", "2026-10-05", "Cash not dispensed; NFS chargeback auto-credited. Paired debit and reversal."],
   ["REVERSAL", "AEPS", "AEPS TXN REVERSED", 4500, "write_off", "Written off — immaterial", "meera", "2026-09-24", "Reversal never received from the AePS switch; amount below threshold. Written off after the 30-day dispute window."],
   ["UNKNOWN_SUSPENSE", "RTGS", "RTGS CR REMITTER NAME MISSING", 3000000, "match", "Matched after remitter confirmation", "robin", "2026-09-19", "Large RTGS without remitter details. Treasury confirmed it was an inter-bank placement maturity; matched to the deal ticket."],
+  // ---- source file not received
+  ["FILE_NOT_RECEIVED", "RUPAY", "RuPay settlement report (NPCI RGCS) not received - expected 10:00", 318000, "match", "File resent by NPCI, then matched", "robin", "2026-11-12", "RGCS drop failed on NPCI's side. Raised a ticket on the NPCI portal at 11:05; file resent at 12:40, loaded and all settlement lines matched before cut-off."],
+  ["FILE_NOT_RECEIVED", "IMPS_IN", "NPCI IMPS settlement summary (NTSL) not received - expected 11:00", 1720000, "match", "File received late, then matched", "ananya", "2026-10-21", "NTSL delayed by NPCI cycle overrun. Waited for the 13:00 cycle as advised by the switch team; loaded the file and matched. No write-off needed."],
 ];
 
 export const PAST_CASES: PastCase[] = ROWS.map(([breakType, process, narration, amount, action, resolution, resolvedBy, resolvedOn, note], i) => ({

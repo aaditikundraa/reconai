@@ -1,3 +1,4 @@
+import { isFileException } from "@/lib/expectedFiles";
 import * as React from "react";
 import { toast } from "sonner";
 import { Brain, FileText, GitMerge, History as HistoryIcon, Info, Lightbulb, MessageSquare, Paperclip, Send, Trash2, UserRoundCog, Wand2 } from "lucide-react";
@@ -54,7 +55,7 @@ function ExceptionPanel({ e }: { e: ReconException }) {
   const [note, setNote] = React.useState("");
   const [prefill, setPrefill] = React.useState("");
   const fileRef = React.useRef<HTMLInputElement>(null);
-  const candidates = React.useMemo(() => (t ? bestCandidates(t, e.reconId, buildContext(txns, matches), 3) : []), [t, e.reconId, txns, matches]);
+  const candidates = React.useMemo(() => (t && !isFileException(t.id) ? bestCandidates(t, e.reconId, buildContext(txns, matches), 3) : []), [t, e.reconId, txns, matches]);
   const related = proposals.filter((p) => p.exceptionIds.includes(e.id));
   const history = audit.filter((a) => a.entityId === e.id || related.some((p) => p.id === a.entityId));
   const actionable = e.status === "open" || e.status === "investigating";

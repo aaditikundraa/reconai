@@ -15,6 +15,7 @@ import { useKpis, useMe } from "@/store/hooks";
 import { cn } from "@/lib/utils";
 import { Avatar, BreakBadge, Kpi, PageHeader, SlaDot } from "@/components/shared";
 import { QuickStart } from "@/components/QuickStart";
+import { TodaysFiles } from "@/components/TodaysFiles";
 import { axisTick, gridStroke, tooltipStyle } from "@/components/charts";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -129,6 +130,8 @@ export default function Operations() {
           ))}
         </CardContent>
       </Card>
+
+      <TodaysFiles className="mt-5" />
 
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
         <Card>

@@ -15,7 +15,7 @@ write("bank_statement.csv", s.bank);
 write("switch_file.csv", s.switchRows);
 write("general_ledger.csv", s.gl);
 write("card_settlement.csv", s.card);
-write("switch_file_v2.csv", s.switchV2);
+write("switch_file_v2_changed_format.csv", s.switchV2);
 const byType: Record<string, number> = {};
 s.truth.forEach((t) => (byType[t.type] = (byType[t.type] ?? 0) + 1));
 console.log("planted break rows:", byType);

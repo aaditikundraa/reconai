@@ -52,7 +52,8 @@ export type BreakType =
   | "MISSING_IN_GL"
   | "DUPLICATE"
   | "AMOUNT_DIFF"
-  | "UNKNOWN_SUSPENSE";
+  | "UNKNOWN_SUSPENSE"
+  | "FILE_NOT_RECEIVED";
 
 export type MatchStatus = "auto" | "suggested" | "pending_approval" | "accepted" | "rejected" | "rolled_back";
 
