@@ -253,11 +253,11 @@ async function main() {
     if (!(await d.evaluate(() => document.documentElement.classList.contains("dark")))) {
       await d.getByRole("button", { name: "Toggle dark mode" }).first().click();
     }
-    await tid(d, "role-robin").click();
+    await tid(d, "role-robin").dispatchEvent("click"); // toasts can sit over the header buttons
     await d.waitForTimeout(800);
-    await tid(d, "load-samples").click();
+    await tid(d, "load-samples").dispatchEvent("click"); // toasts can sit over the header buttons
     await d.waitForTimeout(2500);
-    await tid(d, "run-recon").click();
+    await tid(d, "run-recon").dispatchEvent("click"); // toasts can sit over the header buttons
     await d.waitForTimeout(5500);
     await closeOverlay(d);
     await d.evaluate(() => window.scrollTo(0, 0));
