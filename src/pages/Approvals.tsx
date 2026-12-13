@@ -20,7 +20,7 @@ import { Checkbox, TabsList, TabsRoot, TabsTrigger, Tip } from "@/components/ui/
 
 type Tab = "mine" | "all" | "mine_made" | "decided";
 
-const TYPE_LABEL: Record<Proposal["type"], string> = { match: "Match", write_off: "Write-off", rule: "Rule go-live", run_rollback: "Run rollback" };
+const TYPE_LABEL: Record<Proposal["type"], string> = { match: "Match", write_off: "Write-off", rule: "Rule go-live", run_rollback: "Run rollback", escalation_matrix: "Escalation matrix" };
 
 export default function Approvals() {
   const me = useMe();
@@ -226,6 +226,11 @@ export default function Approvals() {
             <p className="text-sm">
               Approving returns every match from <b>{viewing.runId}</b> to unmatched, raises exceptions for the freed records and recalculates the dashboards. See the{" "}
               <Link className="text-primary underline" to="/runs" onClick={() => setViewing(undefined)}>Run history</Link> for the run's statistics.
+            </p>
+          ) : viewing?.type === "escalation_matrix" ? (
+            <p className="text-sm">
+              Proposed matrix: <b>{viewing.description.replace(/^Change escalation matrix — /, "")}</b>. Compare it with the current one on{" "}
+              <Link className="text-primary underline" to="/settings/escalation" onClick={() => setViewing(undefined)}>Settings → Escalation matrix</Link>.
             </p>
           ) : viewing?.type === "rule" ? (
             <p className="text-sm">Open the <Link className="text-primary underline" to="/rules" onClick={() => setViewing(undefined)}>Rule sandbox</Link> to see the rule's conditions, backtest and version history.</p>

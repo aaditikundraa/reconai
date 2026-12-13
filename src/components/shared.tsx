@@ -223,3 +223,11 @@ export function SectionTitle({ children, right }: { children: React.ReactNode; r
     </div>
   );
 }
+
+const LEVEL_TONE: Record<1 | 2 | 3, string> = { 1: "bg-primary/12 text-primary", 2: "bg-warning/15 text-warning", 3: "bg-danger/15 text-danger" };
+
+export function LevelChip({ level }: { level: 0 | 1 | 2 | 3 }) {
+  if (!level) return <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground">—</span>;
+  return <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${LEVEL_TONE[level]}`}>L{level}</span>;
+}
+

@@ -7,6 +7,7 @@ export function riskReasons(p: Proposal): string[] {
   const r: string[] = [];
   if (p.type === "rule") return ["Matching-rule change affects all future runs"];
   if (p.type === "run_rollback") return ["Rolling back a run un-matches every record it matched"];
+  if (p.type === "escalation_matrix") return ["Changes who is accountable for every open exception"];
   if (p.amount > HIGH_RISK_AMOUNT) r.push(`Amount ${inrShort(p.amount)} is above ₹1 L`);
   if (p.confidence !== undefined && p.confidence < LOW_CONFIDENCE) r.push(`AI confidence ${p.confidence}% is under ${LOW_CONFIDENCE}%`);
   if (p.type === "write_off") r.push("Write-offs always carry P&L risk");
@@ -31,10 +32,10 @@ export function canApprove(p: Proposal, user: User | undefined): { ok: boolean; 
       ? { ok: true, reason: "" }
       : { ok: false, reason: `Write-offs above ₹1 L need a second approval from the Finance Controller.` };
   }
-  if (p.type === "rule") {
+  if (p.type === "rule" || p.type === "escalation_matrix") {
     return user.role === "controller" || user.role === "manager"
       ? { ok: true, reason: "" }
-      : { ok: false, reason: "Rule go-live needs a manager or the Finance Controller." };
+      : { ok: false, reason: p.type === "rule" ? "Rule go-live needs a manager or the Finance Controller." : "Escalation-matrix changes are approved by a manager or the Finance Controller." };
   }
   if (p.type === "run_rollback") {
     return user.role === "manager" ? { ok: true, reason: "" } : { ok: false, reason: "Run rollbacks are approved by the Recon Manager (checker)." };

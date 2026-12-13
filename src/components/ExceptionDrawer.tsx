@@ -8,7 +8,8 @@ import { fmtDateTime, inr } from "@/lib/format";
 import { useApp } from "@/store/useApp";
 import { useMe, useTxnMap } from "@/store/hooks";
 import { cn } from "@/lib/utils";
-import { Avatar, BreakBadge, Confidence, ReasonDialog, SlaBadge } from "./shared";
+import { Avatar, BreakBadge, Confidence, LevelChip, ReasonDialog, SlaBadge } from "./shared";
+import { describeEscalation } from "@/lib/escalation";
 import { RecordCard, RESULT_STYLE } from "./RecordView";
 import { AuditList } from "./AuditList";
 import { Badge } from "./ui/badge";
@@ -39,7 +40,8 @@ export function ExceptionDrawer() {
 
 function ExceptionPanel({ e }: { e: ReconException }) {
   const me = useMe();
-  const { txns, matches, audit, proposals, proposeManualMatch, proposeWriteOff, reassign, addNote, addAttachment } = useApp();
+  const { txns, matches, audit, proposals, proposeManualMatch, proposeWriteOff, reassign, addNote, addAttachment, escalation } = useApp();
+  const esc = describeEscalation(e, escalation);
   const tmap = useTxnMap();
   const t = tmap[e.txnId];
   const [dlg, setDlg] = React.useState<"match" | "writeoff" | "reassign" | null>(null);
@@ -176,6 +178,16 @@ function ExceptionPanel({ e }: { e: ReconException }) {
               <div className="leading-tight">
                 <p className="font-medium">{userName(e.assignee)}</p>
                 <p className="text-xs text-muted-foreground">Assignee · complexity {"●".repeat(e.complexity)}{"○".repeat(3 - e.complexity)}</p>
+              </div>
+            </div>
+            <div className="mt-3 flex items-start gap-2 border-t pt-3 text-sm" data-tour="exc-escalation">
+              <LevelChip level={esc.level} />
+              <div className="leading-tight">
+                <p className="font-medium">{esc.level ? `Escalated to ${userName(esc.owner)}` : "Not escalated yet"}</p>
+                <p className="text-xs text-muted-foreground">
+                  {esc.level ? esc.why : "Below every trigger"}
+                  {esc.next && actionable ? ` · ${esc.next}` : ""}
+                </p>
               </div>
             </div>
             {related.length ? (

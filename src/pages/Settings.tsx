@@ -1,6 +1,7 @@
 import * as React from "react";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
-import { Bot, Eye, EyeOff, KeyRound, Moon, RotateCcw, ShieldCheck, Sun, FileCog, Trash2 } from "lucide-react";
+import { Bot, ChevronRight, Eye, EyeOff, KeyRound, Moon, RotateCcw, ShieldCheck, Siren, Sun, FileCog, Trash2 } from "lucide-react";
 import { SOURCE_LABEL, AUTO_MATCH_THRESHOLD, HIGH_RISK_AMOUNT, LOW_CONFIDENCE, FINANCE_WRITE_OFF_LIMIT, SLA_DAYS } from "@/lib/constants";
 import { inrShort } from "@/lib/format";
 import type { SourceKind } from "@/lib/types";
@@ -25,6 +26,16 @@ export default function Settings() {
       <PageHeader title="Settings" description="Assistant mode, appearance, controls and demo data." />
 
       <div className="space-y-5">
+        <Link to="/settings/escalation" data-tour="settings-escalation" className="flex items-center gap-3 rounded-xl border bg-card p-4 shadow-[0_1px_2px_rgba(16,24,40,.04)] transition hover:border-primary/40">
+          <div className="rounded-lg bg-primary/10 p-2">
+            <Siren className="h-4 w-4 text-primary" />
+          </div>
+          <div className="flex-1">
+            <p className="font-semibold">Escalation matrix</p>
+            <p className="text-sm text-muted-foreground">L1 → L2 → L3 by age and amount. Changes need maker-checker approval.</p>
+          </div>
+          <ChevronRight className="h-4 w-4 text-muted-foreground" />
+        </Link>
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">

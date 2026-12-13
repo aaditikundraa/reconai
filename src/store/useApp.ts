@@ -8,6 +8,7 @@ import type {
   AuditEntry, BacktestResult, Match, MatchingRule, Proposal, ReconException, RuleCondition, RunRecord, RunSummary, SourceKind, Txn, UploadedFile, ProcessCode,
 } from "@/lib/types";
 import { canProposeRollback, planRollback, seedRuns } from "@/lib/runs";
+import { DEFAULT_MATRIX, matrixSummary, validateMatrix, type EscalationRule } from "@/lib/escalation";
 import { BUSINESS_DATE, USER_MAP } from "@/lib/constants";
 import { reconcile, summarize } from "@/lib/recon";
 import type { MappingTemplate } from "@/lib/fieldMapper";
@@ -41,6 +42,7 @@ interface Persisted {
   useClaude: boolean;
   seq: { exc: number; prop: number; audit: number; match: number; run: number };
   runs: RunRecord[];
+  escalation: EscalationRule[];
   tour: { active: boolean; step: number };
   baseline?: { matchRate: number; openValue: number; suspense: number };
 }
@@ -57,6 +59,7 @@ interface Actions {
   saveTemplate: (source: SourceKind, tpl: MappingTemplate) => void;
   runReconciliation: (opts?: { rerunOf?: string }) => RunSummary;
   proposeRunRollback: (runId: string, reason: string) => Result;
+  proposeEscalationMatrix: (matrix: EscalationRule[], reason: string) => Result;
   acceptSuggestion: (matchId: string, reason: string) => Result;
   rejectSuggestion: (matchId: string, reason: string) => Result;
   editSuggestion: (matchId: string, newCounterpartId: string, reason: string) => Result;
@@ -106,6 +109,7 @@ const initial = (): Persisted => {
     useClaude: false,
     seq: { exc: 5000, prop: 3000, audit: 1, match: 9000, run: 409 },
     runs: seedRuns(),
+    escalation: DEFAULT_MATRIX,
     tour: { active: false, step: 0 },
   };
 };
@@ -250,6 +254,21 @@ export const useApp = create<AppState>()(
           });
           log({ action: "Proposed run rollback", entityType: "run", entityId: runId, before: "active", after: `rollback pending (${p.id})`, reason });
           return { ok: true, message: `Rollback of ${runId} sent to the checker as ${p.id}. Nothing changes until it is approved.` };
+        },
+
+        proposeEscalationMatrix: (matrix, reason) => {
+          const u = me();
+          if (!u || u.role === "analyst") return { ok: false, message: "The escalation matrix is owned by the Recon Manager and the Finance Controller." };
+          const problems = validateMatrix(matrix);
+          if (problems.length) return { ok: false, message: problems[0] };
+          if (!reason.trim()) return { ok: false, message: "A reason is required." };
+          if (get().proposals.some((p) => p.type === "escalation_matrix" && (p.status === "pending" || p.status === "pending_finance")))
+            return { ok: false, message: "A matrix change is already waiting for approval." };
+          if (matrixSummary(matrix) === matrixSummary(get().escalation)) return { ok: false, message: "Nothing changed." };
+          const p = newProposal({ type: "escalation_matrix", reason, amount: 0, exceptionIds: [], payload: JSON.stringify(matrix), description: `Change escalation matrix — ${matrixSummary(matrix)}` });
+          set({ proposals: [...get().proposals, p] });
+          log({ action: "Proposed escalation-matrix change", entityType: "system", entityId: "Escalation matrix", before: matrixSummary(get().escalation), after: `${matrixSummary(matrix)} (pending ${p.id})`, reason });
+          return { ok: true, message: `Sent for approval as ${p.id}. The current matrix stays in force until a different approver signs it off.` };
         },
 
         acceptSuggestion: (matchId, reason) => {
@@ -418,6 +437,11 @@ export const useApp = create<AppState>()(
               after: `${plan.released.length} matches returned to unmatched · ${raised.length} exceptions raised · proposal ${p.id}`,
               reason: p.reason,
             });
+          } else if (p.type === "escalation_matrix" && p.payload) {
+            const before = matrixSummary(get().escalation);
+            const matrix = JSON.parse(p.payload) as EscalationRule[];
+            set({ escalation: matrix });
+            log({ action: "Escalation matrix changed", entityType: "system", entityId: "Escalation matrix", before, after: matrixSummary(matrix), reason: p.reason });
           } else if (p.type === "rule" && p.ruleId) {
             set({ rules: get().rules.map((r) => (r.id === p.ruleId ? { ...r, state: "live", liveVersion: p.ruleVersion } : r)) });
             log({ action: "Rule went live", entityType: "rule", entityId: p.ruleId, after: `v${p.ruleVersion}` });

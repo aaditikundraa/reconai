@@ -26,6 +26,7 @@ const Settings = React.lazy(() => import("@/pages/Settings"));
 const About = React.lazy(() => import("@/pages/About"));
 const ThreeWay = React.lazy(() => import("@/pages/ThreeWay"));
 const Runs = React.lazy(() => import("@/pages/Runs"));
+const EscalationMatrix = React.lazy(() => import("@/pages/EscalationMatrix"));
 
 function PageFallback() {
   return (
@@ -86,6 +87,7 @@ export default function App() {
             <Route path="/finance" element={<Finance />} />
             <Route path="/audit" element={<Audit />} />
             <Route path="/settings" element={<Settings />} />
+            <Route path="/settings/escalation" element={<EscalationMatrix />} />
             <Route path="/about" element={<About />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

@@ -116,7 +116,7 @@ export interface ReconException {
   complexity: 1 | 2 | 3;
 }
 
-export type ProposalType = "match" | "write_off" | "rule" | "run_rollback";
+export type ProposalType = "match" | "write_off" | "rule" | "run_rollback" | "escalation_matrix";
 export type ProposalStatus = "pending" | "pending_finance" | "approved" | "rejected";
 
 export interface Proposal {
