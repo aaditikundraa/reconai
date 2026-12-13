@@ -11,6 +11,7 @@ import { canProposeRollback, planRollback, seedRuns } from "@/lib/runs";
 import { DEFAULT_MATRIX, describeEscalation, matrixSummary, validateMatrix, type EscalationRule } from "@/lib/escalation";
 import { EXC_HEAD, emailFor, excLink, exceptionRows, type AppNotification, type OutboxEmail } from "@/lib/notify";
 import { uniqueOpen } from "@/lib/metrics";
+import { PREBUILT_PROCESSES, validateProcess, type ProcessDef } from "@/lib/processes";
 import { BREAK_INFO, BUSINESS_DATE, GL_ACCOUNTS, PROCESS_MAP, USERS, USER_MAP, userName } from "@/lib/constants";
 import { reconcile, summarize } from "@/lib/recon";
 import type { MappingTemplate } from "@/lib/fieldMapper";
@@ -50,6 +51,7 @@ interface Persisted {
   /** last notified escalation level per exception, and suspense items already announced */
   escSnapshot: Record<string, number>;
   suspenseSeen: string[];
+  processes: ProcessDef[];
   tour: { active: boolean; step: number };
   baseline?: { matchRate: number; openValue: number; suspense: number };
 }
@@ -68,6 +70,7 @@ interface Actions {
   proposeRunRollback: (runId: string, reason: string) => Result;
   proposeEscalationMatrix: (matrix: EscalationRule[], reason: string) => Result;
   markRead: (ids: string[] | "all") => void;
+  submitProcess: (def: Omit<ProcessDef, "id" | "status" | "createdBy" | "createdAt" | "proposalId">, reason: string) => Result;
   acceptSuggestion: (matchId: string, reason: string) => Result;
   rejectSuggestion: (matchId: string, reason: string) => Result;
   editSuggestion: (matchId: string, newCounterpartId: string, reason: string) => Result;
@@ -122,6 +125,7 @@ const initial = (): Persisted => {
     outbox: [],
     escSnapshot: {},
     suspenseSeen: [],
+    processes: PREBUILT_PROCESSES,
     tour: { active: false, step: 0 },
   };
 };
@@ -375,6 +379,21 @@ export const useApp = create<AppState>()(
           return { ok: true, message: `Sent for approval as ${p.id}. The current matrix stays in force until a different approver signs it off.` };
         },
 
+        submitProcess: (def, reason) => {
+          const u = me();
+          if (!u || u.role === "controller") return { ok: false, message: "Processes are configured by analysts and managers; Finance approves." };
+          const problems = validateProcess(def, get().processes);
+          if (problems.length) return { ok: false, message: problems[0] };
+          if (!def.test) return { ok: false, message: "Test the process on the sample files before saving." };
+          if (!reason.trim()) return { ok: false, message: "A reason is required." };
+          const id = `PRC-${String(get().processes.length + 1).padStart(3, "0")}`;
+          const p = newProposal({ type: "process", reason, amount: 0, exceptionIds: [], payload: id, description: `Go live with process “${def.name}” (${def.type === "three_way" ? "three-way" : "two-way"}, test match rate ${def.test.matchRate.toFixed(1)}%)` });
+          const proc: ProcessDef = { ...def, id, status: "pending", createdBy: u.id, createdAt: now(), proposalId: p.id };
+          set({ processes: [...get().processes, proc], proposals: [...get().proposals, p] });
+          log({ action: "Saved process draft (sent for approval)", entityType: "system", entityId: id, after: `${def.name} · ${def.sources.map((x) => x.source).join(" ↔ ")} · ±₹${def.keys.amountTol} ±${def.keys.dateTol}d ref ${def.keys.refMode} · SLA ${def.slaDays}d cut-off ${def.cutoff} · test ${def.test.matchRate.toFixed(1)}%`, reason });
+          return { ok: true, message: `“${def.name}” saved as draft ${id} and sent for approval as ${p.id}.` };
+        },
+
         acceptSuggestion: (matchId, reason) => {
           const m = get().matches.find((x) => x.id === matchId);
           if (!m || m.status !== "suggested") return { ok: false, message: "That suggestion is no longer open." };
@@ -543,6 +562,9 @@ export const useApp = create<AppState>()(
               after: `${plan.released.length} matches returned to unmatched · ${raised.length} exceptions raised · proposal ${p.id}`,
               reason: p.reason,
             });
+          } else if (p.type === "process" && p.payload) {
+            set({ processes: get().processes.map((x) => (x.id === p.payload ? { ...x, status: "live" as const } : x)) });
+            log({ action: "Process went live", entityType: "system", entityId: p.payload, after: "live — added to the Operations process grid" });
           } else if (p.type === "escalation_matrix" && p.payload) {
             const before = matrixSummary(get().escalation);
             const matrix = JSON.parse(p.payload) as EscalationRule[];
@@ -580,6 +602,7 @@ export const useApp = create<AppState>()(
           }
           if (p.exceptionIds.length) set({ exceptions: get().exceptions.map((e) => (p.exceptionIds.includes(e.id) ? { ...e, status: "investigating" } : e)) });
           if (p.type === "rule" && p.ruleId) set({ rules: get().rules.map((r) => (r.id === p.ruleId ? { ...r, state: r.liveVersion ? "live" : "draft" } : r)) });
+          if (p.type === "process" && p.payload) set({ processes: get().processes.map((x) => (x.id === p.payload ? { ...x, status: "rejected" as const } : x)) });
           if (p.type === "run_rollback" && p.runId) set({ runs: get().runs.map((r) => (r.id === p.runId && r.status === "rollback_pending" ? { ...r, status: "active" as const, rollback: undefined } : r)) });
           log({ action: "Rejected", entityType: "proposal", entityId: p.id, before: p.status, after: "rejected", reason });
           notify([p.maker], {

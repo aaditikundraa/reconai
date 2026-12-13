@@ -8,6 +8,7 @@ import { AGE_BUCKETS, ageBucket } from "@/lib/classifier";
 import { hhmm, processStats, uniqueOpen } from "@/lib/metrics";
 import { imbalance, planAutoAssign, workload, type AssignmentPlanItem } from "@/lib/assign";
 import { history } from "@/lib/history";
+import { testProcess } from "@/lib/processes";
 import { fmtDate, inr, inrShort, pct } from "@/lib/format";
 import { useApp } from "@/store/useApp";
 import { useKpis, useMe } from "@/store/hooks";
@@ -23,7 +24,8 @@ import { Progress, Tip } from "@/components/ui/misc";
 
 export default function Operations() {
   const me = useMe();
-  const { hasRun, txns, matches, exceptions, applyAssignment, summary } = useApp();
+  const { hasRun, txns, matches, exceptions, applyAssignment, summary, processes } = useApp();
+  const custom = React.useMemo(() => processes.filter((p) => p.status === "live" && !p.prebuilt).map((p) => ({ p, t: testProcess(p, txns) })), [processes, txns]);
   const k = useKpis();
   const [plan, setPlan] = React.useState<AssignmentPlanItem[]>();
   const stats = React.useMemo(() => processStats(txns, matches, exceptions), [txns, matches, exceptions]);
@@ -74,7 +76,7 @@ export default function Operations() {
       <Card className="mt-5" data-tour="process-grid">
         <CardHeader className="flex-row items-center justify-between space-y-0">
           <div>
-            <CardTitle>Process status · 15 processes</CardTitle>
+            <CardTitle>Process status · {stats.length + custom.length} processes</CardTitle>
             <CardDescription>% complete, open breaks, SLA light and projected finish vs cut-off (now 11:30 IST).</CardDescription>
           </div>
           <div className="flex items-center gap-3 text-xs text-muted-foreground">
@@ -105,6 +107,23 @@ export default function Operations() {
               <Progress value={s.pct} className="mt-1.5 h-1.5" barClass={s.sla === "red" ? "bg-danger" : s.sla === "amber" ? "bg-warning" : "bg-success"} />
               <p className={cn("mt-2 flex items-center gap-1 text-[11px]", s.etaStatus === "red" ? "text-danger" : s.etaStatus === "amber" ? "text-warning" : "text-muted-foreground")}>
                 <Timer className="h-3 w-3" /> ETA {s.openBreaks ? hhmm(s.etaMinutes) : "done"} · cut-off {hhmm(s.cutoff)}
+              </p>
+            </Link>
+          ))}
+          {custom.map(({ p, t }) => (
+            <Link key={p.id} to="/processes" className="rounded-lg border border-primary/30 bg-primary/[0.03] p-3 transition hover:-translate-y-0.5 hover:shadow-md" data-tour="custom-process-tile">
+              <div className="flex items-center justify-between">
+                <p className="truncate text-sm font-semibold">{p.name}</p>
+                <Badge variant="default" className="shrink-0">New</Badge>
+              </div>
+              <p className="truncate text-[11px] text-muted-foreground">{p.type === "three_way" ? "Three-way" : "Two-way"} · owner {USER_MAP[p.owner]?.name.split(" ")[0]}</p>
+              <div className="mt-2 flex items-end justify-between">
+                <span className="text-xl font-semibold num">{t.matchRate.toFixed(0)}%</span>
+                <span className="text-xs text-muted-foreground num">{t.unmatched} open</span>
+              </div>
+              <Progress value={t.matchRate} className="mt-1.5 h-1.5" barClass="bg-primary" />
+              <p className="mt-2 flex items-center gap-1 text-[11px] text-muted-foreground">
+                <Timer className="h-3 w-3" /> SLA {p.slaDays} d · cut-off {p.cutoff}
               </p>
             </Link>
           ))}
