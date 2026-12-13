@@ -9,6 +9,7 @@ import { TooltipProvider } from "@/components/ui/misc";
 import { Skeleton } from "@/components/ui/misc";
 import { ExceptionDrawer } from "@/components/ExceptionDrawer";
 import { MatchDrawer } from "@/components/MatchDrawer";
+import { ThreeWayDrawer } from "@/components/ThreeWayDrawer";
 import { AssistantPanel } from "@/components/AssistantPanel";
 import { TourOverlay } from "@/components/TourOverlay";
 import Landing from "@/pages/Landing";
@@ -23,6 +24,7 @@ const Finance = React.lazy(() => import("@/pages/Finance"));
 const Audit = React.lazy(() => import("@/pages/Audit"));
 const Settings = React.lazy(() => import("@/pages/Settings"));
 const About = React.lazy(() => import("@/pages/About"));
+const ThreeWay = React.lazy(() => import("@/pages/ThreeWay"));
 
 function PageFallback() {
   return (
@@ -74,6 +76,7 @@ export default function App() {
           >
             <Route path="/workbench" element={<Workbench />} />
             <Route path="/matches" element={<Matches />} />
+            <Route path="/three-way" element={<ThreeWay />} />
             <Route path="/exceptions" element={<Exceptions />} />
             <Route path="/approvals" element={<Approvals />} />
             <Route path="/operations" element={<Operations />} />
@@ -90,6 +93,7 @@ export default function App() {
         <>
           <ExceptionDrawer />
           <MatchDrawer />
+          <ThreeWayDrawer />
           <AssistantPanel />
         </>
       ) : null}

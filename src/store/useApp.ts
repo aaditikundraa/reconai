@@ -44,7 +44,7 @@ interface Persisted {
 }
 
 interface Ui {
-  drawer: { type: "exception" | "match"; id: string } | null;
+  drawer: { type: "exception" | "match" | "threeway"; id: string } | null;
   assistantOpen: boolean;
 }
 
@@ -74,6 +74,7 @@ interface Actions {
   setApiKey: (key: string, use: boolean) => void;
   openException: (id: string) => void;
   openMatch: (id: string) => void;
+  openThreeWay: (id: string) => void;
   closeDrawer: () => void;
   setAssistant: (open: boolean) => void;
   setTour: (t: Partial<Persisted["tour"]>) => void;
@@ -472,6 +473,7 @@ export const useApp = create<AppState>()(
         },
         openException: (id) => set({ drawer: { type: "exception", id } }),
         openMatch: (id) => set({ drawer: { type: "match", id } }),
+        openThreeWay: (id) => set({ drawer: { type: "threeway", id } }),
         closeDrawer: () => set({ drawer: null }),
         setAssistant: (open) => set({ assistantOpen: open }),
         setTour: (t) => set({ tour: { ...get().tour, ...t } }),

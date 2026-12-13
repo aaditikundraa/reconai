@@ -2,7 +2,7 @@ import * as React from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  Activity, AlertTriangle, CalendarDays, FlaskConical, GitCompareArrows, Info, Landmark, LayoutDashboard, LogOut, Moon, RotateCcw, ScrollText, Settings, ShieldCheck, Sparkles, Sun, UploadCloud,
+  Activity, AlertTriangle, CalendarDays, FlaskConical, GitCompareArrows, Info, Landmark, LayoutDashboard, LogOut, Moon, RotateCcw, ScrollText, Settings, ShieldCheck, Sparkles, Sun, Triangle, UploadCloud,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useApp } from "@/store/useApp";
@@ -152,6 +152,7 @@ function Sidebar() {
       <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto scroll-thin">
         <p className="px-2.5 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">Work</p>
         <SideLink to="/workbench" icon={UploadCloud} label="Workbench" tour="nav-workbench" />
+        <SideLink to="/three-way" icon={Triangle} label="Three-way recon" tour="nav-threeway" />
         <SideLink to="/matches" icon={GitCompareArrows} label="Suggested matches" badge={suggestions} tour="nav-matches" />
         <SideLink to="/exceptions" icon={AlertTriangle} label="Exceptions" badge={open} tone="danger" tour="nav-exceptions" />
         <SideLink to="/approvals" icon={ShieldCheck} label="Approvals" badge={forMe} tour="nav-approvals" />
@@ -174,7 +175,7 @@ function Sidebar() {
 
 function MobileNav() {
   const items: [string, React.ElementType, string][] = [
-    ["/workbench", UploadCloud, "Workbench"], ["/matches", GitCompareArrows, "Matches"], ["/exceptions", AlertTriangle, "Exceptions"], ["/approvals", ShieldCheck, "Approvals"],
+    ["/workbench", UploadCloud, "Workbench"], ["/three-way", Triangle, "Three-way"], ["/matches", GitCompareArrows, "Matches"], ["/exceptions", AlertTriangle, "Exceptions"], ["/approvals", ShieldCheck, "Approvals"],
     ["/operations", Activity, "Operations"], ["/rules", FlaskConical, "Rules"], ["/finance", Landmark, "Finance"], ["/audit", ScrollText, "Audit"], ["/about", Info, "About"], ["/settings", Settings, "Settings"],
   ];
   return (

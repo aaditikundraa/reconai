@@ -5,6 +5,7 @@ import type { MappingResult, SourceKind, Txn, UploadedFile } from "@/lib/types";
 import { kpis } from "@/lib/metrics";
 import { mapFile, parseCsvText, recordsFromFile, type ParsedFile } from "@/lib/recon";
 import { SAMPLE_FILES } from "@/lib/seed/generator";
+import { threeWay } from "@/lib/threeWay";
 
 export const useMe = () => {
   const id = useApp((s) => s.currentUser);
@@ -14,6 +15,11 @@ export const useMe = () => {
 export const useTxnMap = () => {
   const txns = useApp((s) => s.txns);
   return useMemo(() => Object.fromEntries(txns.map((t) => [t.id, t])) as Record<string, Txn>, [txns]);
+};
+
+export const useThreeWay = () => {
+  const txns = useApp((s) => s.txns);
+  return useMemo(() => threeWay(txns), [txns]);
 };
 
 export const useKpis = () => {

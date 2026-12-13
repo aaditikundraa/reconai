@@ -403,6 +403,36 @@ export function generateSeed(seed = 20261210): SeedData {
   const glS = byDate(gl, (r) => r.posting_date);
   const cardS = byDate(card, (r) => r.settlement_date + r.batch_id);
 
+
+  const strip = <T extends object>(arr: Tagged<T>[]): T[] =>
+    arr.map((r) => {
+      const { _t, _g, _k, ...rest } = r as Tagged<T> & Record<string, unknown>;
+      void _t; void _g; void _k;
+      return rest as unknown as T;
+    });
+
+  // ------------------------------------------------ three-way breaks (Phase 2) ------------------------------------------------
+  // Appended after ordering so every earlier record keeps its row number / id.
+  // Switch + GL but no bank credit: NPCI settlement for these RRNs has not reached the bank account yet.
+  const tw: [string, string, number, string, string][] = [
+    ["2026-12-10 14:02:11", "634410550101", 182500, "MUPI771204", "SWIGGY"],
+    ["2026-12-10 16:45:39", "634410550188", 64250, "MUPI771377", "BIGBASKET"],
+    ["2026-12-10 18:20:05", "634410550243", 312000, "MIMP551902", "KAVYA TRADERS"],
+  ];
+  tw.forEach(([dt, r, amt, mid, name], i) => {
+    const imps = mid.startsWith("MIMP");
+    swS.push({ _k: `tw-s${i}`, txn_datetime: dt, amount: fmt(amt), rrn: r, utr: `9${r.slice(1)}`, status: "SUCCESS", merchant_id: mid } as Tagged<SwitchRow>);
+    glS.push({ _k: `tw-g${i}`, posting_date: dt.slice(0, 10), gl_account: imps ? "2103" : "2101", amount: fmt(amt), dr_cr: "CR", voucher_no: `JV2612109${80 + i}`, description: `${imps ? "IMPS" : "UPI"} CR RRN ${r} ${name}` } as Tagged<GlRow>);
+  });
+  // Bank-only UPI credits: money arrived with an RRN that neither the switch nor the GL knows about.
+  const bo: [string, number, string][] = [
+    ["634410559917", 145000, "GPAY/RAHUL MEHTA"],
+    ["634410559962", 27800, "PHONEPE/ANITA DSOUZA"],
+  ];
+  bo.forEach(([r, amt, who], i) =>
+    bankS.push({ _k: `tw-b${i}`, txn_date: T, value_date: T, amount: fmt(amt), dr_cr: "CR", narration: `UPI/${r}/${who}`, bank_ref: r } as Tagged<BankRow>),
+  );
+
   const truth: TruthEntry[] = [];
   const collect = <T extends object>(arr: Tagged<T>[], source: TruthEntry["source"]) =>
     arr.forEach((r, i) => {
@@ -412,13 +442,6 @@ export function generateSeed(seed = 20261210): SeedData {
   collect(swS, "switch");
   collect(glS, "gl");
   collect(cardS, "card");
-
-  const strip = <T extends object>(arr: Tagged<T>[]): T[] =>
-    arr.map((r) => {
-      const { _t, _g, _k, ...rest } = r as Tagged<T> & Record<string, unknown>;
-      void _t; void _g; void _k;
-      return rest as unknown as T;
-    });
 
   const switchRows = strip(swS);
   // "Changed format" switch file: 3 columns renamed, columns reordered, DD/MM/YYYY timestamps
