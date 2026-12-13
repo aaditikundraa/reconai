@@ -47,3 +47,21 @@ describe("expected-files checklist", () => {
     expect(useApp.getState().notifications.filter((x) => x.kind === "file")).toHaveLength(fileNotes.length);
   });
 });
+
+describe("reset demo data", () => {
+  it("clears all Phase 2 state", () => {
+    const s = useApp.getState();
+    s.setUser("robin");
+    s.ingestFile({ ...up("all.csv", "bank"), rows: txns.length }, txns);
+    useApp.getState().runReconciliation();
+    useApp.getState().resetDemo();
+    const st = useApp.getState();
+    expect(st.notifications).toEqual([]);
+    expect(st.outbox).toEqual([]);
+    expect(st.fileAlerts).toEqual([]);
+    expect(st.escSnapshot).toEqual({});
+    expect(st.runs.every((r) => r.id <= "RUN-0409")).toBe(true);
+    expect(st.processes.every((p) => p.prebuilt)).toBe(true);
+    expect(st.exceptions).toEqual([]);
+  });
+});

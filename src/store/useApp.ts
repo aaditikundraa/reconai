@@ -345,7 +345,13 @@ export const useApp = create<AppState>()(
             seq: { ...get().seq, run: runSeq, exc: excSeq },
             matches: layer.matches.map((m) => ({ ...m, runId: m.runId ?? runId })),
             exceptions: layer.exceptions,
-            proposals: [...proposals, ...s.proposals.filter((p) => stale.includes(p.id)).map((p) => ({ ...p, status: "rejected" as const, rejection: { by: "system", at: now(), reason: `Superseded by ${runId}` } }))],
+            // today's match/write-off decisions reset; run rollbacks, matrix changes and processes are not tied to one run's results
+            proposals: [
+              ...proposals,
+              ...s.proposals
+                .filter((p) => p.type === "run_rollback" || p.type === "escalation_matrix" || p.type === "process")
+                .map((p) => (stale.includes(p.id) ? { ...p, status: "rejected" as const, rejection: { by: "system", at: now(), reason: `Superseded by ${runId}` } } : p)),
+            ],
             summary,
             hasRun: true,
             baseline: firstRun || !s.baseline ? { matchRate: summary.matchRate, openValue: layer.exceptions.reduce((a, e) => a + e.amount, 0), suspense } : s.baseline,

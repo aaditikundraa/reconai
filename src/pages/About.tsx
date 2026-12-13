@@ -37,17 +37,24 @@ const FINDINGS = [
   { n: "F9", text: "Audit evidence for write-offs and overrides is scattered and slow to produce.", who: "Pabitra" },
 ];
 
-const MAPPING: { feature: string; link: string; findings: string; how: string }[] = [
-  { feature: "A · AI field mapping", link: "/workbench", findings: "F2", how: "Recognises a changed switch file and maps renamed columns with confidence; templates for next time." },
-  { feature: "B · Multi-pass matching engine", link: "/workbench", findings: "F1", how: "Exact → fuzzy → amount+date → one-to-many → reversal clears clean volume in seconds." },
-  { feature: "C · Explainable matches", link: "/matches", findings: "F3", how: "Green/amber/red field breakdown, plain-English reason, nothing under 95% auto-accepted." },
-  { feature: "D · Exception workbench", link: "/exceptions", findings: "F1, F9", how: "AI root cause + suggested fix, ageing, SLA, mandatory reasons and per-record history." },
-  { feature: "E · Risk-based approvals", link: "/approvals", findings: "F5, F9", how: "Risk flags, bulk approve blocked for high-risk items, maker-checker enforced and explained." },
-  { feature: "F · Operations dashboard", link: "/operations", findings: "F4, F6", how: "15-process grid with ETA to cut-off, ageing, workload imbalance and smart auto-assign." },
-  { feature: "G · Rule sandbox", link: "/rules", findings: "F7", how: "30-day backtest, Draft → Pending → Live with approval, version history, one-click rollback." },
-  { feature: "H · Finance dashboard", link: "/finance", findings: "F8", how: "Balances by GL with drill-down, suspense trend, close-readiness meter, ROI, close pack export." },
-  { feature: "I · NL assistant", link: "", findings: "F4, F8", how: "Ask “why is suspense off?” in plain English; answers come from live data with links." },
-  { feature: "J · Immutable audit log", link: "/audit", findings: "F9", how: "Every action: who, when, before → after, why. Filterable, CSV export." },
+const MAPPING: { feature: string; link: string; findings: string; need: string; how: string; phase2?: boolean }[] = [
+  { feature: "A · AI field mapping", link: "/workbench", findings: "F2", need: "Robin: stop fixing macros when a file layout changes", how: "Recognises a changed switch file and maps renamed columns with confidence; templates for next time." },
+  { feature: "B · Multi-pass matching engine", link: "/workbench", findings: "F1", need: "Robin: spend the day on breaks, not on clean items", how: "Exact → fuzzy → amount+date → one-to-many → reversal clears clean volume in seconds." },
+  { feature: "C · Explainable matches", link: "/matches", findings: "F3", need: "Robin: see which fields matched and why", how: "Green/amber/red field breakdown, plain-English reason, nothing under 95% auto-accepted." },
+  { feature: "D · Exception workbench", link: "/exceptions", findings: "F1, F9", need: "Robin: know the likely cause and fix of each break", how: "AI root cause + suggested fix, ageing, SLA, mandatory reasons and per-record history." },
+  { feature: "E · Risk-based approvals", link: "/approvals", findings: "F5, F9", need: "Keshav: approve quickly without rubber-stamping", how: "Risk flags, bulk approve blocked for high-risk items, maker-checker enforced and explained." },
+  { feature: "F · Operations dashboard", link: "/operations", findings: "F4, F6", need: "Keshav: one view of all 15 processes and the team", how: "15-process grid with ETA to cut-off, ageing, workload imbalance and smart auto-assign." },
+  { feature: "G · Rule sandbox", link: "/rules", findings: "F7", need: "Keshav: change a rule safely without an IT ticket", how: "30-day backtest, Draft → Pending → Live with approval, version history, one-click rollback." },
+  { feature: "H · Finance dashboard", link: "/finance", findings: "F8", need: "Pabitra: see suspense on day 1 of close, not day 6", how: "Balances by GL with drill-down, suspense trend, close-readiness meter, ROI, close pack export." },
+  { feature: "I · NL assistant", link: "", findings: "F4, F8", need: "Pabitra: ask why an account is off without a ticket", how: "Ask “why is suspense off?” in plain English; answers come from live data with links." },
+  { feature: "J · Immutable audit log", link: "/audit", findings: "F9", need: "Pabitra: prove who approved what, in minutes", how: "Every action: who, when, before → after, why. Filterable, CSV export." },
+  { feature: "K · Three-way reconciliation", link: "/three-way", findings: "F1, F8", need: "Keshav: know the switch, bank and GL all agree, not just two of them", how: "Switch ↔ bank ↔ GL keyed on RRN/UTR then amount + date; ✓/✗ per source, status counts and ₹ at stake, side-by-side records.", phase2: true },
+  { feature: "L · Run history & rollback", link: "/runs", findings: "F5, F7, F9", need: "Keshav: undo a bad run in one step, under control", how: "Every run has an ID, owner and stats; a maker proposes a whole-run rollback, a checker approves, and it is fully audited and re-runnable.", phase2: true },
+  { feature: "M · Escalation matrix", link: "/settings/escalation", findings: "F4, F8", need: "Keshav and Pabitra: hear about stuck or large items before it's too late", how: "Editable L1/L2/L3 rules by age and amount per process; every exception shows its level and when it escalates next. Changes need approval.", phase2: true },
+  { feature: "N · Notifications & email outbox", link: "/outbox", findings: "F4, F8", need: "Everyone: be told, instead of having to ask around", how: "Bell with unread count per persona for escalations, suspense ≥ ₹1 L, approvals, decisions and late files, plus the simulated emails.", phase2: true },
+  { feature: "O · Similar past cases", link: "/exceptions", findings: "F1", need: "Robin: reuse how the team solved the same break before", how: "TF-IDF similarity over narration, break type and amount band; top 3 resolved cases with % and note; “Apply same fix” still goes through maker-checker.", phase2: true },
+  { feature: "P · Process builder", link: "/processes", findings: "F2, F7", need: "Keshav: set up a new reconciliation without an IT project", how: "4-step wizard (sources, keys, tolerances, SLA), tested on sample files before saving; goes live only after checker approval.", phase2: true },
+  { feature: "Q · Expected-files checklist", link: "/workbench", findings: "F2, F4", need: "Robin and Keshav: spot a late or missing file before it breaks the day", how: "Today's files with expected vs arrival time and row counts; late or missing files raise an exception and a notification.", phase2: true },
 ];
 
 const MEMBERS = ["Aditi Kundra", "Aashna Jajodia", "Teejisha Mittal"];
@@ -138,6 +145,7 @@ export default function About() {
                 <tr>
                   <th className="px-4 py-2 font-medium">Feature</th>
                   <th className="px-4 py-2 font-medium">Findings</th>
+                  <th className="px-4 py-2 font-medium">Persona need</th>
                   <th className="px-4 py-2 font-medium">How it addresses them</th>
                 </tr>
               </thead>
@@ -156,8 +164,10 @@ export default function About() {
                       ) : (
                         m.feature
                       )}
+                      {m.phase2 ? <span className="ml-1.5 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">Phase 2</span> : null}
                     </td>
                     <td className="px-4 py-2.5 font-mono text-xs">{m.findings}</td>
+                    <td className="min-w-[180px] px-4 py-2.5">{m.need}</td>
                     <td className="px-4 py-2.5 text-muted-foreground">{m.how}</td>
                   </tr>
                 ))}

@@ -55,11 +55,13 @@ export function NotificationBell() {
               Nothing yet. Escalations, approvals waiting for you, decisions on your proposals, large suspense items and late files show up here.
             </div>
           ) : (
-            mine.slice(0, 40).map((n) => {
+            mine.slice(0, 40).map((n, i, list) => {
               const Icon = KIND_ICON[n.kind];
+              const firstEscalation = n.kind === "escalation" && list.findIndex((x) => x.kind === "escalation") === i;
               return (
                 <DropdownMenuItem
                   key={n.id}
+                  data-tour={firstEscalation ? "bell-escalation" : undefined}
                   className={cn("items-start gap-2.5 px-2.5 py-2", !n.read && "bg-primary/[0.04]")}
                   onSelect={() => {
                     markRead([n.id]);
@@ -72,7 +74,7 @@ export function NotificationBell() {
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className={cn("block text-[13px] leading-snug", !n.read && "font-semibold")}>{n.title}</span>
-                    <span className="mt-0.5 line-clamp-2 block text-xs text-muted-foreground">{n.body}</span>
+                    <span className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{n.body}</span>
                     <span className="mt-0.5 block text-[11px] text-muted-foreground/80">{fmtDateTime(n.at)}</span>
                   </span>
                   {!n.read ? <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary" aria-label="unread" /> : null}

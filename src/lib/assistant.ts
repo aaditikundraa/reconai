@@ -12,6 +12,10 @@ import { inr, inrShort, fmtDate, plural } from "./format";
 import { canApprove, isHighRisk } from "./approvals";
 import { isOpen, workload } from "./assign";
 import { slaOf } from "./classifier";
+import { DEFAULT_MATRIX, describeEscalation, type EscalationRule } from "./escalation";
+import { fileChecklist, hm, type FileRow } from "./expectedFiles";
+import { rolledBackThisWeek } from "./runs";
+import type { RunRecord } from "./types";
 
 export interface AssistantInput {
   txns: Record<string, Txn>;
@@ -20,6 +24,10 @@ export interface AssistantInput {
   proposals: Proposal[];
   user?: User;
   hasRun: boolean;
+  /** Phase 2 context (optional so older callers keep working) */
+  escalation?: EscalationRule[];
+  runs?: RunRecord[];
+  files?: FileRow[];
 }
 
 export const SUGGESTED_QUESTIONS = [
@@ -28,6 +36,9 @@ export const SUGGESTED_QUESTIONS = [
   "Who has the most open items?",
   "What is pending for me to approve?",
   "What is the match rate for UPI inward?",
+  "What is escalated to me?",
+  "Which files are late today?",
+  "Show runs rolled back this week",
 ];
 
 const PROCESS_WORDS: [RegExp, ProcessCode[]][] = [
@@ -84,6 +95,52 @@ export function answerRuleBased(question: string, s: AssistantInput): string {
     return "I don't have today's results yet. Load the sample files and run reconciliation from the {{page:/workbench|Workbench}} (or use the one-click button on any dashboard), then ask me again.";
   }
   const ex = open(s.exceptions);
+
+  // P2-a. escalations for the current user
+  if (/escalat/.test(q)) {
+    if (!s.user) return "Choose a role first — escalations are routed to a person.";
+    const matrix = s.escalation ?? DEFAULT_MATRIX;
+    const withEsc = uniqueByTxn(ex).map((e) => ({ e, v: describeEscalation(e, matrix) }));
+    const mine = withEsc.filter((x) => x.v.owner === s.user!.id).sort((a, b) => b.e.amount - a.e.amount);
+    const byLevel = [1, 2, 3].map((l) => withEsc.filter((x) => x.v.level === l).length);
+    if (!mine.length) return `Nothing is escalated to **${s.user.name}** right now. Across the team: ${byLevel.map((n, i) => `L${i + 1} ${n}`).join(" · ")}. See the {{page:/settings/escalation|escalation matrix}}.`;
+    return [
+      `**${mine.length}** open exception${mine.length > 1 ? "s" : ""} worth **${inrShort(mine.reduce((a, x) => a + x.e.amount, 0))}** are escalated to you (${mine[0].v.label.split(" ·")[0]}${mine.some((x) => x.v.level !== mine[0].v.level) ? " and others" : ""}).`,
+      ...mine.slice(0, 6).map(({ e, v }) => `- ${e.id} · **${inr(e.amount)}** · L${v.level} because ${v.why.toLowerCase()}${v.next ? ` · ${v.next}` : ""}`),
+      mine.length > 6 ? `
+…and ${mine.length - 6} more: {{page:/exceptions?level=mine|open them all}}.` : `
+Filter the {{page:/exceptions?level=mine|exceptions list}} by “Escalated to me” to work them.`,
+    ].join("\n");
+  }
+
+  // P2-b. late or missing source files
+  if (/\bfiles?\b/.test(q) && /late|missing|arriv|received|today|status/.test(q)) {
+    const rows = s.files ?? fileChecklist({});
+    const bad = rows.filter((r) => r.status === "Late" || r.status === "Missing");
+    const changed = rows.filter((r) => r.status === "Format changed");
+    const head = bad.length ? `**${bad.length}** of ${rows.length} expected files are late or missing today:` : `All ${rows.length} expected files have arrived today.`;
+    const fileExc = (id: string) => s.exceptions.find((e) => e.txnId === id && isOpen(e))?.id;
+    return [
+      head,
+      ...bad.map((r) => `- **${r.name}** (${r.processLabel}) · ${r.status} — expected ${hm(r.expected)}, ${r.note}${fileExc(r.id) ? ` · ${fileExc(r.id)}` : ""}`),
+      changed.length ? `
+Format changed but auto-mapped: ${changed.map((r) => r.name).join(", ")}.` : "",
+      `
+The {{page:/workbench|Workbench}} shows today's checklist with arrival times and row counts.`,
+    ].join("\n");
+  }
+
+  // P2-c. runs rolled back this week
+  if (/roll(ed)?[\s-]*back|rollback/.test(q)) {
+    const list = rolledBackThisWeek(s.runs ?? []);
+    if (!list.length) return "No reconciliation runs have been rolled back this week. See {{page:/runs|Run history}}.";
+    return [
+      `**${list.length}** run${list.length > 1 ? "s were" : " was"} rolled back this week:`,
+      ...list.map((r) => `- **${r.id}** (business date ${fmtDate(r.businessDate)}) — rolled back ${r.rollback?.approvedAt ? fmtDate(r.rollback.approvedAt.slice(0, 10)) : ""} · proposed by ${userName(r.rollback?.requestedBy)}, approved by ${userName(r.rollback?.approvedBy)} · “${r.rollback?.reason ?? ""}”`),
+      `
+Details and re-runs are in {{page:/runs|Run history}}.`,
+    ].join("\n");
+  }
 
   // 1. pending approvals for the current user
   if (/pending|approv|inbox|sign.?off/.test(q)) {
@@ -219,6 +276,9 @@ export function snapshotForLLM(s: AssistantInput) {
         narration: s.txns[e.txnId]?.text,
       })),
     team: USERS.filter((u) => u.role === "analyst").map((u) => u.name),
+    escalatedToMe: s.user ? uniqueByTxn(open(s.exceptions)).map((e) => ({ id: e.id, amount: e.amount, esc: describeEscalation(e, s.escalation ?? DEFAULT_MATRIX) })).filter((x) => x.esc.owner === s.user!.id).slice(0, 30).map((x) => ({ id: x.id, amount: x.amount, level: x.esc.level, why: x.esc.why, next: x.esc.next })) : [],
+    filesToday: (s.files ?? []).map((r) => ({ file: r.name, process: r.processLabel, expected: hm(r.expected), arrived: r.arrival === null ? null : hm(r.arrival), status: r.status, rows: r.rows })),
+    runsRolledBackThisWeek: rolledBackThisWeek(s.runs ?? []).map((r) => ({ id: r.id, businessDate: r.businessDate, reason: r.rollback?.reason, proposedBy: userName(r.rollback?.requestedBy), approvedBy: userName(r.rollback?.approvedBy) })),
   };
 }
 

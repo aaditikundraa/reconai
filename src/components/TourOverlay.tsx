@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { toast } from "sonner";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronUp, MessageSquareQuote, Wand2, X } from "lucide-react";
 import { USER_MAP } from "@/lib/constants";
+import { PAST_CASES } from "@/lib/seed/pastCases";
 import { useApp, type AppState } from "@/store/useApp";
 import { Avatar } from "./shared";
 import { Button } from "./ui/button";
@@ -34,6 +35,7 @@ interface Ctx {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const findEl = (t: string) => document.querySelector<HTMLElement>(`[data-tour="${t}"]`);
 const writeOff300 = (s: AppState) => s.proposals.find((p) => p.type === "write_off" && p.amount === 300000);
+const rollback = (s: AppState) => [...s.proposals].reverse().find((p) => p.type === "run_rollback" && p.status !== "rejected");
 const exc300 = (s: AppState) => s.exceptions.find((e) => e.amount === 300000 && e.glAccount === "2190");
 
 const STEPS: Step[] = [
@@ -92,17 +94,45 @@ const STEPS: Step[] = [
     done: (s) => s.drawer?.type === "match",
   },
   {
-    title: "Propose a write-off on the ₹3 L suspense item",
-    body: "A ₹3,00,000 NEFT credit has sat in suspense for 6 days with no remitter details. Open it and propose a write-off. A written reason is mandatory, and because it's over ₹1 L it needs both the Ops Manager and Finance.",
+    title: "Three-way: switch ↔ bank ↔ GL",
+    body: "Two-way recon can't tell you the switch said money should be there. The three-way view checks every UPI/IMPS item against all three sources: ✓/✗ per source, a status, and the ₹ value at stake. Open a break to see all three records side by side.",
+    why: { who: "Keshav", quote: "Two-way tells me bank and GL agree — not whether the switch said the money should be there at all." },
+    persona: "robin",
+    route: "/three-way",
+    targets: (s) => (s.drawer?.type === "threeway" ? [] : ["threeway-row", "threeway-strip"]),
+    doIt: ({ click }) => {
+      click("threeway-row");
+    },
+    doLabel: "Open a three-way break",
+    done: (s) => s.drawer?.type === "threeway",
+  },
+  {
+    title: "AI suggests a fix from past cases",
+    body: "Open the ₹3,00,000 NEFT credit that has sat in suspense for 6 days. Under “AI suggestion based on past resolutions”, ReconAI shows the 3 most similar resolved cases, each with a similarity score and what the team did last time.",
+    why: { who: "Robin", quote: "Half the time someone already solved the same break last quarter — but it's in their head or an old email." },
+    persona: "robin",
+    route: "/exceptions",
+    targets: (s) => (s.drawer?.type === "exception" ? ["similar-cases"] : ["exc-300k"]),
+    doIt: ({ s }) => {
+      const e = exc300(s());
+      if (e) s().openException(e.id);
+    },
+    doLabel: "Open the ₹3 L item",
+    done: (s) => s.drawer?.type === "exception" && s.drawer.id === exc300(s)?.id,
+  },
+  {
+    title: "Apply the same fix: propose the write-off",
+    body: "Click “Apply same fix” on the closest past case. It pre-fills a write-off with last time's reasoning, which you can edit. It is still only a proposal: because it's over ₹1 L it needs both the Ops Manager and Finance.",
     why: { who: "Pabitra", quote: "I find out about a ₹3 lakh suspense item on day 6 of close. I need to see it on day 1." },
     persona: "robin",
     route: "/exceptions",
-    targets: () => ["reason-input", "propose-writeoff", "exc-300k"],
+    targets: () => ["reason-input", "apply-fix", "propose-writeoff", "exc-300k"],
     doIt: ({ s }) => {
       const e = exc300(s());
       if (!e) return;
       if (!writeOff300(s())) {
-        const r = s().proposeWriteOff(e.id, "Remitter details unavailable after 6 days; sponsor bank confirms no claim. Propose write-off per suspense policy.");
+        const c = PAST_CASES.find((x) => x.id === "HX-003");
+        const r = s().proposeWriteOff(e.id, c ? `Same fix as ${c.id} (${c.resolution.toLowerCase()}): remitter details unavailable after 6 days; sponsor bank confirms no claim.` : "Remitter details unavailable after 6 days; sponsor bank confirms no claim. Propose write-off per suspense policy.");
         (r.ok ? toast.success : toast.error)(r.message);
       }
       s().openException(e.id);
@@ -129,6 +159,28 @@ const STEPS: Step[] = [
     persona: "keshav",
     route: "/operations",
     targets: () => ["process-grid"],
+  },
+  {
+    title: "An escalation lands in Keshav's bell",
+    body: "The escalation matrix routes ageing and high-value breaks automatically: L1 Robin, L2 Keshav (3 days or ₹1 L), L3 Pabitra (7 days or ₹10 L). Open the bell: alongside approvals and late files, the highlighted escalation links straight to the exception, so nobody has to chase anyone.",
+    why: { who: "Keshav", quote: "I hear about a stuck ₹5 lakh item when Finance calls me, not when it gets stuck." },
+    persona: "keshav",
+    route: "/operations",
+    targets: () => ["bell-escalation", "bell-panel", "bell"],
+    doIt: () => {
+      const el = findEl("bell");
+      el?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" }));
+    },
+    doLabel: "Open the bell",
+    done: () => !!findEl("bell-panel"),
+  },
+  {
+    title: "…and as an email in the outbox",
+    body: "Every notification also produces the email the bank would send: recipient, subject, a summary table and a “View exception” link. This is simulated: no emails leave the demo.",
+    why: { who: "Keshav", quote: "I live in Outlook. If it isn't in my inbox, it didn't happen." },
+    persona: "keshav",
+    route: "/outbox",
+    targets: () => ["outbox-email", "outbox-banner"],
   },
   {
     title: "Bulk approve is blocked for high-risk items",
@@ -233,8 +285,61 @@ const STEPS: Step[] = [
     done: (s) => s.assistantOpen,
   },
   {
+    title: "Robin proposes rolling back a run",
+    body: "Suppose a mis-configured rule went live before today's run. Rather than unpicking hundreds of matches by hand, Robin proposes rolling back the whole run, with a mandatory reason. Nothing changes until a checker approves.",
+    why: { who: "Keshav", quote: "When a bad rule slips in, we spend two days unmatching by hand and still miss some." },
+    persona: "robin",
+    route: "/runs",
+    targets: () => ["reason-input", "propose-rollback"],
+    doIt: ({ s }) => {
+      if (rollback(s())) return;
+      const run = s().runs.find((r) => r.status === "active");
+      if (!run) return;
+      const r = s().proposeRunRollback(run.id, "Experimental IMPS amount-band rule was live during this run; roll back and re-run once it is switched off.");
+      (r.ok ? toast.success : toast.error)(r.message);
+    },
+    doLabel: "Propose the rollback",
+    done: (s) => !!rollback(s),
+  },
+  {
+    title: "Keshav approves the rollback",
+    body: "As checker, Keshav approves. Every match from that run returns to unmatched, dashboards recalculate, and an audit entry records who, when and why. The run stays in Run history with a “Rolled back” badge and can be re-run.",
+    why: { who: "Keshav", quote: "When a bad rule slips in, we spend two days unmatching by hand and still miss some." },
+    persona: "keshav",
+    route: "/approvals",
+    targets: () => ["reason-submit", "approve-rollback"],
+    doIt: ({ s }) => {
+      const p = rollback(s());
+      if (p && p.status === "pending") {
+        const r = s().approve(p.id, "Confirmed the rule was live by mistake; rollback approved. Re-run after R-103 is disabled.");
+        (r.ok ? toast.success : toast.error)(r.message);
+      }
+    },
+    doLabel: "Approve the rollback",
+    done: (s) => rollback(s)?.status === "approved",
+  },
+  {
+    title: "Robin re-runs the reconciliation",
+    body: "With the bad rule switched off, Robin re-runs from Run history. The new run is linked to the rolled-back one, so the history shows exactly what happened and in what order.",
+    why: { who: "Keshav", quote: "When a bad rule slips in, we spend two days unmatching by hand and still miss some." },
+    persona: "robin",
+    route: "/runs",
+    targets: () => ["active-run", "rerun"],
+    doIt: ({ s }) => {
+      const runId = rollback(s())?.runId;
+      if (!runId || s().runs.some((r) => r.rerunOf === runId)) return;
+      const sum = s().runReconciliation({ rerunOf: runId });
+      toast.success(`Re-run complete: ${sum.matchRate.toFixed(1)}% match rate.`);
+    },
+    doLabel: "Re-run",
+    done: (s) => {
+      const runId = rollback(s)?.runId;
+      return !!runId && s.runs.some((r) => r.rerunOf === runId);
+    },
+  },
+  {
     title: "Everything is in the audit trail",
-    body: "Each step you just took (upload, run, proposal, both approvals, the backtest) is recorded: who, when, before → after, and why. Filter it, open any record, or export it for the auditors. That's the tour!",
+    body: "Each step you just took (upload, run, proposal, both approvals, the backtest, the run rollback) is recorded: who, when, before → after, and why. Filter it, open any record, or export it for the auditors. That's the tour!",
     why: { who: "Pabitra", quote: "When the auditors ask who approved a write-off, I'm digging through emails for a day." },
     persona: "pabitra",
     route: "/audit",

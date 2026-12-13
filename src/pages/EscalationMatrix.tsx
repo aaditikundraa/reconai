@@ -97,7 +97,7 @@ export default function EscalationMatrix() {
                       step={10000}
                       className="w-32"
                       disabled={!canEdit}
-                      placeholder="No amount trigger"
+                      placeholder="None"
                       value={r.amount ?? ""}
                       onChange={(e) => update(i, { amount: e.target.value === "" ? null : Number(e.target.value) })}
                       aria-label="Amount trigger in rupees"

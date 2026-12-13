@@ -1,3 +1,4 @@
+import { fileChecklist } from "@/lib/expectedFiles";
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowUp, Bot, Cpu, RotateCcw, Sparkles } from "lucide-react";
@@ -74,7 +75,10 @@ export function AssistantPanel() {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [msgs, busy]);
 
-  const input: AssistantInput = { txns, exceptions, matches, proposals, user: me, hasRun };
+  const escalation = useApp((st) => st.escalation);
+  const runs = useApp((st) => st.runs);
+  const files = useApp((st) => st.files);
+  const input: AssistantInput = { txns, exceptions, matches, proposals, user: me, hasRun, escalation, runs, files: fileChecklist(files) };
 
   const ask = async (question: string) => {
     const text = question.trim();
