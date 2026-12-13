@@ -54,7 +54,7 @@ export type BreakType =
   | "AMOUNT_DIFF"
   | "UNKNOWN_SUSPENSE";
 
-export type MatchStatus = "auto" | "suggested" | "pending_approval" | "accepted" | "rejected";
+export type MatchStatus = "auto" | "suggested" | "pending_approval" | "accepted" | "rejected" | "rolled_back";
 
 export interface Match {
   id: string;
@@ -66,6 +66,8 @@ export interface Match {
   status: MatchStatus;
   breakType?: BreakType;
   ruleId?: string;
+  /** the reconciliation run that produced it (manual matches have none) */
+  runId?: string;
 }
 
 export type FieldResult = "match" | "partial" | "mismatch" | "na";
@@ -114,7 +116,7 @@ export interface ReconException {
   complexity: 1 | 2 | 3;
 }
 
-export type ProposalType = "match" | "write_off" | "rule";
+export type ProposalType = "match" | "write_off" | "rule" | "run_rollback";
 export type ProposalStatus = "pending" | "pending_finance" | "approved" | "rejected";
 
 export interface Proposal {
@@ -129,6 +131,9 @@ export interface Proposal {
   exceptionIds: string[];
   ruleId?: string;
   ruleVersion?: number;
+  runId?: string;
+  /** JSON payload for configuration proposals (escalation matrix, process definitions) */
+  payload?: string;
   status: ProposalStatus;
   approvals: { by: string; at: string; stage: "checker" | "finance" }[];
   rejection?: { by: string; at: string; reason: string };
@@ -247,4 +252,19 @@ export interface RunSummary {
   autoRate: number;
   byPass: Record<string, number>;
   byRecon: Record<ReconId, { matched: number; total: number }>;
+}
+
+export type RunStatus = "active" | "superseded" | "rollback_pending" | "rolled_back";
+
+export interface RunRecord {
+  id: string; // RUN-0412
+  ranAt: string;
+  by: string; // user id or "system"
+  businessDate: string;
+  stats: { totalRecords: number; matched: number; autoMatched: number; suggested: number; exceptions: number; matchRate: number; autoRate: number };
+  status: RunStatus;
+  /** runs of closed business days are read-only */
+  dayClosed?: boolean;
+  rerunOf?: string;
+  rollback?: { proposalId: string; reason: string; requestedBy: string; requestedAt: string; approvedBy?: string; approvedAt?: string; matchesReleased?: number; exceptionsRaised?: number };
 }

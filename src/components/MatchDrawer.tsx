@@ -34,6 +34,7 @@ export const STATUS_BADGE: Record<Match["status"], { label: string; v: "success"
   pending_approval: { label: "Pending checker approval", v: "warning" },
   accepted: { label: "Accepted", v: "success" },
   rejected: { label: "Rejected", v: "danger" },
+  rolled_back: { label: "Rolled back with its run", v: "secondary" },
 };
 
 const BAR_COLOR = { match: "hsl(var(--success))", partial: "hsl(var(--warning))", mismatch: "hsl(var(--danger))", na: "hsl(var(--muted-foreground))" };

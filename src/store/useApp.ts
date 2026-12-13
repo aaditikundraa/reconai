@@ -5,9 +5,10 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import type {
-  AuditEntry, BacktestResult, Match, MatchingRule, Proposal, ReconException, RuleCondition, RunSummary, SourceKind, Txn, UploadedFile, ProcessCode,
+  AuditEntry, BacktestResult, Match, MatchingRule, Proposal, ReconException, RuleCondition, RunRecord, RunSummary, SourceKind, Txn, UploadedFile, ProcessCode,
 } from "@/lib/types";
-import { USER_MAP } from "@/lib/constants";
+import { canProposeRollback, planRollback, seedRuns } from "@/lib/runs";
+import { BUSINESS_DATE, USER_MAP } from "@/lib/constants";
 import { reconcile, summarize } from "@/lib/recon";
 import type { MappingTemplate } from "@/lib/fieldMapper";
 import { buildContext, classifyRecord, glAccountFor, suggestedFix, ageOf, complexityOf, sideOf } from "@/lib/classifier";
@@ -38,7 +39,8 @@ interface Persisted {
   hasRun: boolean;
   apiKey: string;
   useClaude: boolean;
-  seq: { exc: number; prop: number; audit: number; match: number };
+  seq: { exc: number; prop: number; audit: number; match: number; run: number };
+  runs: RunRecord[];
   tour: { active: boolean; step: number };
   baseline?: { matchRate: number; openValue: number; suspense: number };
 }
@@ -53,7 +55,8 @@ interface Actions {
   setTheme: (t: "light" | "dark") => void;
   ingestFile: (file: UploadedFile, txns: Txn[]) => void;
   saveTemplate: (source: SourceKind, tpl: MappingTemplate) => void;
-  runReconciliation: () => RunSummary;
+  runReconciliation: (opts?: { rerunOf?: string }) => RunSummary;
+  proposeRunRollback: (runId: string, reason: string) => Result;
   acceptSuggestion: (matchId: string, reason: string) => Result;
   rejectSuggestion: (matchId: string, reason: string) => Result;
   editSuggestion: (matchId: string, newCounterpartId: string, reason: string) => Result;
@@ -101,7 +104,8 @@ const initial = (): Persisted => {
     hasRun: false,
     apiKey: "",
     useClaude: false,
-    seq: { exc: 5000, prop: 3000, audit: 1, match: 9000 },
+    seq: { exc: 5000, prop: 3000, audit: 1, match: 9000, run: 409 },
+    runs: seedRuns(),
     tour: { active: false, step: 0 },
   };
 };
@@ -184,8 +188,10 @@ export const useApp = create<AppState>()(
           log({ action: "Saved mapping template", entityType: "file", entityId: source, after: Object.entries(tpl).map(([k, v]) => `${k}→${v}`).join(", ") });
         },
 
-        runReconciliation: () => {
+        runReconciliation: (opts) => {
           const s = get();
+          const runSeq = s.seq.run + 1;
+          const runId = `RUN-${String(runSeq).padStart(4, "0")}`;
           const live: LiveRule[] = s.rules
             .filter((r) => r.state === "live" && r.liveVersion)
             .map((r) => {
@@ -193,27 +199,57 @@ export const useApp = create<AppState>()(
               return { id: r.id, name: r.name, process: v.process, conditions: v.conditions, confidence: v.confidence };
             });
           const out = reconcile(s.txns, live);
-          const layer = applyDemoLayer(out.exceptions, out.matches, Object.fromEntries(s.txns.map((t) => [t.id, t])));
+          const layer = applyDemoLayer(out.exceptions, out.matches.map((m) => ({ ...m, runId })), Object.fromEntries(s.txns.map((t) => [t.id, t])));
           const firstRun = !s.hasRun;
           const proposals = [...layer.proposals, seedRuleProposal(s.rules)].filter((p) => p.type !== "rule" || s.rules.find((r) => r.id === p.ruleId)?.state === "pending");
           const summary = { ...summarize(s.txns, layer.matches, layer.exceptions), durationMs: out.summary.durationMs, byPass: out.summary.byPass };
           const suspense = layer.exceptions.filter((e) => e.glAccount === "2190").reduce((a, e) => a + e.amount, 0);
+          const matchedRecords = Object.values(summary.byRecon).reduce((a, r) => a + r.matched, 0);
+          const run: RunRecord = {
+            id: runId,
+            ranAt: now(),
+            by: s.currentUser ?? "system",
+            businessDate: BUSINESS_DATE,
+            stats: { totalRecords: summary.totalRecords, matched: matchedRecords, autoMatched: summary.autoMatched, suggested: summary.suggested, exceptions: summary.exceptions, matchRate: summary.matchRate, autoRate: summary.autoRate },
+            status: "active",
+            rerunOf: opts?.rerunOf,
+          };
+          // pending rollbacks of the run being replaced can no longer apply
+          const stale = s.proposals.filter((p) => p.type === "run_rollback" && (p.status === "pending" || p.status === "pending_finance")).map((p) => p.id);
           set({
-            matches: layer.matches,
+            runs: [...s.runs.map((r) => (r.status === "active" || r.status === "rollback_pending" ? { ...r, status: "superseded" as const } : r)), run],
+            seq: { ...get().seq, run: runSeq },
+            matches: layer.matches.map((m) => ({ ...m, runId: m.runId ?? runId })),
             exceptions: layer.exceptions,
-            proposals,
+            proposals: [...proposals, ...s.proposals.filter((p) => stale.includes(p.id)).map((p) => ({ ...p, status: "rejected" as const, rejection: { by: "system", at: now(), reason: `Superseded by ${runId}` } }))],
             summary,
             hasRun: true,
             baseline: firstRun || !s.baseline ? { matchRate: summary.matchRate, openValue: layer.exceptions.reduce((a, e) => a + e.amount, 0), suspense } : s.baseline,
           });
           if (firstRun) for (const a of layer.audit) log({ ...a });
           log({
-            action: firstRun ? "Ran reconciliation" : "Re-ran reconciliation (today's decisions reset)",
+            action: opts?.rerunOf ? `Re-ran reconciliation after rollback of ${opts.rerunOf}` : firstRun ? "Ran reconciliation" : "Re-ran reconciliation (today's decisions reset)",
             entityType: "run",
-            entityId: "RUN-" + new Date().toISOString().slice(0, 16),
+            entityId: runId,
             after: `${summary.autoMatched} auto-matched · ${summary.suggested} suggested · ${summary.exceptions} exceptions · ${summary.matchRate.toFixed(1)}% match rate`,
           });
           return summary;
+        },
+
+        proposeRunRollback: (runId, reason) => {
+          const run = get().runs.find((r) => r.id === runId);
+          if (!run) return { ok: false, message: "Run not found." };
+          const chk = canProposeRollback(run, me());
+          if (!chk.ok) return { ok: false, message: chk.reason };
+          if (!reason.trim()) return { ok: false, message: "A reason is required to roll back a run." };
+          const live = get().matches.filter((m) => m.runId === runId && m.status !== "rejected" && m.status !== "rolled_back").length;
+          const p = newProposal({ type: "run_rollback", reason, amount: 0, runId, exceptionIds: [], description: `Roll back ${runId} — return ${live} matches to unmatched` });
+          set({
+            proposals: [...get().proposals, p],
+            runs: get().runs.map((r) => (r.id === runId ? { ...r, status: "rollback_pending" as const, rollback: { proposalId: p.id, reason, requestedBy: p.maker, requestedAt: p.createdAt } } : r)),
+          });
+          log({ action: "Proposed run rollback", entityType: "run", entityId: runId, before: "active", after: `rollback pending (${p.id})`, reason });
+          return { ok: true, message: `Rollback of ${runId} sent to the checker as ${p.id}. Nothing changes until it is approved.` };
         },
 
         acceptSuggestion: (matchId, reason) => {
@@ -353,6 +389,35 @@ export const useApp = create<AppState>()(
             });
           } else if (p.type === "write_off") {
             set({ exceptions: get().exceptions.map((e) => (p.exceptionIds.includes(e.id) ? { ...e, status: "written_off" } : e)) });
+          } else if (p.type === "run_rollback" && p.runId) {
+            const plan = planRollback(get().matches, p.runId);
+            const releasedIds = new Set(plan.released.map((m) => m.id));
+            // proposals that depended on a released match can no longer be decided
+            set({
+              matches: plan.matches,
+              proposals: get().proposals.map((x) =>
+                x.matchId && releasedIds.has(x.matchId) && (x.status === "pending" || x.status === "pending_finance") ? { ...x, status: "rejected" as const, rejection: { by: user.id, at: now(), reason: `Run ${p.runId} rolled back` } } : x,
+              ),
+            });
+            const raised: ReconException[] = [];
+            for (const f of plan.freed) {
+              const exc = exceptionsFor(f.txnIds, f.reconId, get().matches);
+              raised.push(...exc);
+              set({ exceptions: [...get().exceptions, ...exc] });
+            }
+            set({
+              runs: get().runs.map((r) =>
+                r.id === p.runId && r.rollback ? { ...r, status: "rolled_back" as const, rollback: { ...r.rollback, approvedBy: user.id, approvedAt: now(), matchesReleased: plan.released.length, exceptionsRaised: raised.length } } : r,
+              ),
+            });
+            log({
+              action: "Rolled back reconciliation run",
+              entityType: "run",
+              entityId: p.runId,
+              before: `${plan.released.length} matches active (${plan.released.filter((m) => m.status === "auto").length} auto, ${plan.released.filter((m) => m.status === "accepted").length} accepted, ${plan.released.filter((m) => m.status === "suggested" || m.status === "pending_approval").length} suggested/pending)`,
+              after: `${plan.released.length} matches returned to unmatched · ${raised.length} exceptions raised · proposal ${p.id}`,
+              reason: p.reason,
+            });
           } else if (p.type === "rule" && p.ruleId) {
             set({ rules: get().rules.map((r) => (r.id === p.ruleId ? { ...r, state: "live", liveVersion: p.ruleVersion } : r)) });
             log({ action: "Rule went live", entityType: "rule", entityId: p.ruleId, after: `v${p.ruleVersion}` });
@@ -377,6 +442,7 @@ export const useApp = create<AppState>()(
           }
           if (p.exceptionIds.length) set({ exceptions: get().exceptions.map((e) => (p.exceptionIds.includes(e.id) ? { ...e, status: "investigating" } : e)) });
           if (p.type === "rule" && p.ruleId) set({ rules: get().rules.map((r) => (r.id === p.ruleId ? { ...r, state: r.liveVersion ? "live" : "draft" } : r)) });
+          if (p.type === "run_rollback" && p.runId) set({ runs: get().runs.map((r) => (r.id === p.runId && r.status === "rollback_pending" ? { ...r, status: "active" as const, rollback: undefined } : r)) });
           log({ action: "Rejected", entityType: "proposal", entityId: p.id, before: p.status, after: "rejected", reason });
           recompute();
           return { ok: true, message: `${p.id} rejected and returned to ${USER_MAP[p.maker]?.name ?? p.maker}.` };
@@ -485,7 +551,9 @@ export const useApp = create<AppState>()(
     },
     {
       name: "reconai-state-v1",
-      version: 1,
+      version: 2,
+      // Phase 2 added new state; older saved demos start fresh (keeping the theme).
+      migrate: () => ({ ...initial() }) as unknown as AppState,
       storage: createJSONStorage(() => localStorage),
       partialize: (s) => {
         const { drawer, assistantOpen, ...rest } = s;

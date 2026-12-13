@@ -2,7 +2,7 @@ import * as React from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  Activity, AlertTriangle, CalendarDays, FlaskConical, GitCompareArrows, Info, Landmark, LayoutDashboard, LogOut, Moon, RotateCcw, ScrollText, Settings, ShieldCheck, Sparkles, Sun, Triangle, UploadCloud,
+  Activity, AlertTriangle, History, CalendarDays, FlaskConical, GitCompareArrows, Info, Landmark, LayoutDashboard, LogOut, Moon, RotateCcw, ScrollText, Settings, ShieldCheck, Sparkles, Sun, Triangle, UploadCloud,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useApp } from "@/store/useApp";
@@ -158,6 +158,7 @@ function Sidebar() {
         <SideLink to="/approvals" icon={ShieldCheck} label="Approvals" badge={forMe} tour="nav-approvals" />
         <p className="px-2.5 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">Oversight</p>
         <SideLink to="/operations" icon={Activity} label="Operations" tour="nav-operations" />
+        <SideLink to="/runs" icon={History} label="Run history" tour="nav-runs" />
         <SideLink to="/rules" icon={FlaskConical} label="Rule sandbox" tour="nav-rules" />
         <SideLink to="/finance" icon={Landmark} label="Finance" tour="nav-finance" />
         <SideLink to="/audit" icon={ScrollText} label="Audit trail" tour="nav-audit" />
@@ -176,7 +177,7 @@ function Sidebar() {
 function MobileNav() {
   const items: [string, React.ElementType, string][] = [
     ["/workbench", UploadCloud, "Workbench"], ["/three-way", Triangle, "Three-way"], ["/matches", GitCompareArrows, "Matches"], ["/exceptions", AlertTriangle, "Exceptions"], ["/approvals", ShieldCheck, "Approvals"],
-    ["/operations", Activity, "Operations"], ["/rules", FlaskConical, "Rules"], ["/finance", Landmark, "Finance"], ["/audit", ScrollText, "Audit"], ["/about", Info, "About"], ["/settings", Settings, "Settings"],
+    ["/operations", Activity, "Operations"], ["/runs", History, "Runs"], ["/rules", FlaskConical, "Rules"], ["/finance", Landmark, "Finance"], ["/audit", ScrollText, "Audit"], ["/about", Info, "About"], ["/settings", Settings, "Settings"],
   ];
   return (
     <nav className="no-print flex gap-1 overflow-x-auto border-b bg-card px-3 py-2 scroll-thin lg:hidden">

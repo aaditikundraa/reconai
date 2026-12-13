@@ -20,7 +20,7 @@ import { Checkbox, TabsList, TabsRoot, TabsTrigger, Tip } from "@/components/ui/
 
 type Tab = "mine" | "all" | "mine_made" | "decided";
 
-const TYPE_LABEL: Record<Proposal["type"], string> = { match: "Match", write_off: "Write-off", rule: "Rule go-live" };
+const TYPE_LABEL: Record<Proposal["type"], string> = { match: "Match", write_off: "Write-off", rule: "Rule go-live", run_rollback: "Run rollback" };
 
 export default function Approvals() {
   const me = useMe();
@@ -138,7 +138,7 @@ export default function Approvals() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-xs text-muted-foreground">{p.id}</span>
-                      <Badge variant={p.type === "write_off" ? "danger" : p.type === "rule" ? "secondary" : "default"}>{TYPE_LABEL[p.type]}</Badge>
+                      <Badge variant={p.type === "write_off" || p.type === "run_rollback" ? "danger" : p.type === "match" ? "default" : "secondary"}>{TYPE_LABEL[p.type]}</Badge>
                       <span className="font-medium">{p.description}</span>
                     </div>
                     <p className="mt-1 text-sm">
@@ -177,7 +177,7 @@ export default function Approvals() {
                           </span>
                         </Tip>
                         <Tip content={chk.ok ? (needsFinance(p) && p.status === "pending" ? "Approve stage 1 — then routed to the Finance Controller" : "Approve") : chk.reason}>
-                          <span data-tour={p.type === "write_off" && p.amount === 300000 ? "approve-300k" : undefined}>
+                          <span data-tour={p.type === "write_off" && p.amount === 300000 ? "approve-300k" : p.type === "run_rollback" ? "approve-rollback" : undefined}>
                             <Button size="sm" variant="success" disabled={!chk.ok} onClick={() => act(approve(p.id))}>
                               {chk.ok ? <Check /> : <Lock />} Approve
                             </Button>
@@ -222,6 +222,11 @@ export default function Approvals() {
               <MatchExplain m={matches.find((x) => x.id === viewing.matchId)!} />
               <Button variant="outline" onClick={() => { openMatch(viewing.matchId!); setViewing(undefined); }}>Open full match panel</Button>
             </>
+          ) : viewing?.type === "run_rollback" ? (
+            <p className="text-sm">
+              Approving returns every match from <b>{viewing.runId}</b> to unmatched, raises exceptions for the freed records and recalculates the dashboards. See the{" "}
+              <Link className="text-primary underline" to="/runs" onClick={() => setViewing(undefined)}>Run history</Link> for the run's statistics.
+            </p>
           ) : viewing?.type === "rule" ? (
             <p className="text-sm">Open the <Link className="text-primary underline" to="/rules" onClick={() => setViewing(undefined)}>Rule sandbox</Link> to see the rule's conditions, backtest and version history.</p>
           ) : null}

@@ -6,6 +6,7 @@ import { inrShort } from "./format";
 export function riskReasons(p: Proposal): string[] {
   const r: string[] = [];
   if (p.type === "rule") return ["Matching-rule change affects all future runs"];
+  if (p.type === "run_rollback") return ["Rolling back a run un-matches every record it matched"];
   if (p.amount > HIGH_RISK_AMOUNT) r.push(`Amount ${inrShort(p.amount)} is above ₹1 L`);
   if (p.confidence !== undefined && p.confidence < LOW_CONFIDENCE) r.push(`AI confidence ${p.confidence}% is under ${LOW_CONFIDENCE}%`);
   if (p.type === "write_off") r.push("Write-offs always carry P&L risk");
@@ -34,6 +35,9 @@ export function canApprove(p: Proposal, user: User | undefined): { ok: boolean; 
     return user.role === "controller" || user.role === "manager"
       ? { ok: true, reason: "" }
       : { ok: false, reason: "Rule go-live needs a manager or the Finance Controller." };
+  }
+  if (p.type === "run_rollback") {
+    return user.role === "manager" ? { ok: true, reason: "" } : { ok: false, reason: "Run rollbacks are approved by the Recon Manager (checker)." };
   }
   if (user.role === "manager") return { ok: true, reason: "" };
   if (user.role === "controller") return { ok: false, reason: "First-level approval is done by the Recon Manager (checker). Finance sees write-offs above ₹1 L after that." };

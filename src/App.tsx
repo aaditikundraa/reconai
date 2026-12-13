@@ -25,6 +25,7 @@ const Audit = React.lazy(() => import("@/pages/Audit"));
 const Settings = React.lazy(() => import("@/pages/Settings"));
 const About = React.lazy(() => import("@/pages/About"));
 const ThreeWay = React.lazy(() => import("@/pages/ThreeWay"));
+const Runs = React.lazy(() => import("@/pages/Runs"));
 
 function PageFallback() {
   return (
@@ -77,6 +78,7 @@ export default function App() {
             <Route path="/workbench" element={<Workbench />} />
             <Route path="/matches" element={<Matches />} />
             <Route path="/three-way" element={<ThreeWay />} />
+            <Route path="/runs" element={<Runs />} />
             <Route path="/exceptions" element={<Exceptions />} />
             <Route path="/approvals" element={<Approvals />} />
             <Route path="/operations" element={<Operations />} />
