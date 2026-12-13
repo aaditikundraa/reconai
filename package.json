@@ -9,7 +9,10 @@
     "preview": "vite preview",
     "test": "vitest run",
     "seed": "vite-node scripts/generate-sample-data.ts",
-    "typecheck": "tsc -b"
+    "typecheck": "tsc -b",
+    "test-data": "tsx scripts/make-test-data.ts",
+    "results": "tsx --tsconfig tsconfig.node.json scripts/run-results.ts",
+    "screenshots": "tsx --tsconfig tsconfig.node.json scripts/screenshots.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
@@ -49,9 +52,11 @@
     "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react": "^4.7.0",
     "autoprefixer": "^10.7.1",
+    "playwright": "^1.63.0",
     "postcss": "^8.5.34",
     "tailwindcss": "^3.4.19",
     "tailwindcss-animate": "^1.0.7",
+    "tsx": "^4.23.16",
     "typescript": "^5.9.3",
     "vite": "^5.4.21",
     "vite-node": "^2.1.9",

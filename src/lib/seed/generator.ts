@@ -25,6 +25,16 @@ export interface SeedData {
   card: CardRow[];
   switchV2: Record<string, string>[];
   truth: TruthEntry[];
+  /** internal transaction key per row (same key = same underlying transaction); used by the results scripts to spot false matches */
+  keys: { bank: string[]; switchRows: string[]; gl: string[]; card: string[] };
+}
+
+/** Optional knobs for the results scripts. The defaults reproduce the shipped demo data exactly. */
+export interface SeedOptions {
+  /** multiplier on clean (unbroken) volume, e.g. 0.9 = 10% fewer rows */
+  volume?: number;
+  /** per-break-type multiplier on how many breaks are planted */
+  breakMix?: Partial<Record<BreakType, number>>;
 }
 
 type Tagged<T> = T & { _t?: BreakType; _g?: string; _k: string };
@@ -45,7 +55,9 @@ const PSPS = ["PAYTM", "PHONEPE", "GPAY", "BHIM", "CRED"];
 const PEOPLE = ["RAHUL VERMA", "PRIYA SHARMA", "ANKIT GUPTA", "SNEHA IYER", "VIKAS JAIN", "POOJA NAIR", "ROHAN DAS", "KAVYA REDDY", "ARJUN SINGH", "NEHA KAPOOR", "SAURABH MISHRA", "DIVYA PILLAI"];
 const COMPANIES = ["ACME TRADERS PVT LTD", "SHREE GANESH ENTERPRISES", "BHARAT STEEL WORKS", "LOTUS PHARMA LTD", "INDUS LOGISTICS", "SURYA TEXTILES", "KRISHNA AGRO FOODS", "NAVKAR IMPEX", "OM SAI CONSTRUCTIONS", "GLOBAL TECH SOLUTIONS"];
 
-export function generateSeed(seed = 20261210): SeedData {
+export function generateSeed(seed = 20261210, opts: SeedOptions = {}): SeedData {
+  const vol = (n: number) => Math.max(1, Math.round(n * (opts.volume ?? 1)));
+  const mix = (t: BreakType, n: number) => Math.max(1, Math.round(n * (opts.breakMix?.[t] ?? 1)));
   const rnd = mulberry32(seed);
   const pick = <T,>(arr: T[]) => arr[Math.floor(rnd() * arr.length)];
   const int = (lo: number, hi: number) => lo + Math.floor(rnd() * (hi - lo + 1));
@@ -209,16 +221,16 @@ export function generateSeed(seed = 20261210): SeedData {
   };
 
   // ------------------------------------------------ clean volume ------------------------------------------------
-  for (let i = 0; i < 112; i++) upiOrImps("UPI_IN");
-  for (let i = 0; i < 66; i++) upiOrImps("UPI_OUT");
-  for (let i = 0; i < 36; i++) upiOrImps("IMPS_IN");
-  for (let i = 0; i < 28; i++) upiOrImps("IMPS_OUT");
-  for (let i = 0; i < 22; i++) neftRtgs("NEFT_IN");
-  for (let i = 0; i < 16; i++) neftRtgs("NEFT_OUT");
-  for (let i = 0; i < 8; i++) neftRtgs("RTGS");
-  for (let i = 0; i < 16; i++) cardSettlement("RUPAY");
-  for (let i = 0; i < 12; i++) cardSettlement("VISA");
-  for (const p of ["ATM", "POS", "NACH", "CTS", "BBPS", "AEPS"] as ProcessCode[]) for (let i = 0; i < 5; i++) otherProcess(p);
+  for (let i = 0; i < vol(112); i++) upiOrImps("UPI_IN");
+  for (let i = 0; i < vol(66); i++) upiOrImps("UPI_OUT");
+  for (let i = 0; i < vol(36); i++) upiOrImps("IMPS_IN");
+  for (let i = 0; i < vol(28); i++) upiOrImps("IMPS_OUT");
+  for (let i = 0; i < vol(22); i++) neftRtgs("NEFT_IN");
+  for (let i = 0; i < vol(16); i++) neftRtgs("NEFT_OUT");
+  for (let i = 0; i < vol(8); i++) neftRtgs("RTGS");
+  for (let i = 0; i < vol(16); i++) cardSettlement("RUPAY");
+  for (let i = 0; i < vol(12); i++) cardSettlement("VISA");
+  for (const p of ["ATM", "POS", "NACH", "CTS", "BBPS", "AEPS"] as ProcessCode[]) for (let i = 0; i < vol(5); i++) otherProcess(p);
 
   // ------------------------------------------------ planted breaks ------------------------------------------------
   const tag = (row: { _t?: BreakType; _g?: string } | undefined, t: BreakType, g: string) => {
@@ -229,7 +241,7 @@ export function generateSeed(seed = 20261210): SeedData {
   };
 
   // 1. Reference mismatch: bank uses its own internal ref; RRN only inside narration (sometimes truncated / reformatted)
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < mix("REFERENCE_MISMATCH", 26); i++) {
     const proc: ProcessCode = i % 4 === 3 ? "IMPS_IN" : "UPI_IN";
     const date = i < 3 ? addDays(T, -int(1, 2)) : T;
     const x = upiOrImps(proc, { date });
@@ -281,7 +293,7 @@ export function generateSeed(seed = 20261210): SeedData {
   }
 
   // 3. Reversal on a different date: NEFT outward returned 1–3 days later
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < mix("REVERSAL", 5); i++) {
     const back = int(1, 3);
     const origDate = addDays(T, -back);
     const x = neftRtgs("NEFT_OUT", { date: origDate, noGl: true });
@@ -303,7 +315,7 @@ export function generateSeed(seed = 20261210): SeedData {
   }
 
   // 4. Timing difference: bank value date T+1 vs GL posting T
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < mix("TIMING", 12); i++) {
     const proc: ProcessCode = i < 8 ? "NEFT_IN" : "RTGS";
     const x = neftRtgs(proc);
     x.b.value_date = addDays(T, 1);
@@ -321,7 +333,7 @@ export function generateSeed(seed = 20261210): SeedData {
   }
 
   // 5. Missing in GL: present in bank and switch, never posted to the GL
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < mix("MISSING_IN_GL", 14); i++) {
     const proc: ProcessCode = pick(["UPI_IN", "UPI_IN", "UPI_OUT", "IMPS_IN", "IMPS_OUT"]);
     const x = upiOrImps(proc, { noGl: true, date: i < 4 ? addDays(T, -int(1, 6)) : T });
     tag(x.b, "MISSING_IN_GL", group());
@@ -342,7 +354,7 @@ export function generateSeed(seed = 20261210): SeedData {
     tag(g, "DUPLICATE", gr);
     gl.push(d);
   };
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < mix("DUPLICATE", 10); i++) {
     const proc: ProcessCode = pick(["UPI_IN", "UPI_OUT", "IMPS_IN", "IMPS_OUT"]);
     const x = upiOrImps(proc, { date: i < 4 ? addDays(T, -int(1, 7)) : T });
     dupOf(x.g, group());
@@ -355,7 +367,7 @@ export function generateSeed(seed = 20261210): SeedData {
   }
 
   // 7. Amount difference: MDR + 18% GST deducted before credit (e.g. ₹10,000 vs ₹9,982.30)
-  for (let i = 0; i < 15; i++) {
+  for (let i = 0; i < mix("AMOUNT_DIFF", 15); i++) {
     const gross = i === 0 ? 10000 : money(2000, 150000, false);
     const x = upiOrImps("UPI_IN", { amount: gross, date: i < 3 ? addDays(T, -int(1, 2)) : T });
     const fee = Math.round(gross * 0.0015 * 100) / 100;
@@ -457,7 +469,9 @@ export function generateSeed(seed = 20261210): SeedData {
     };
   });
 
-  return { bank: strip(bankS), switchRows, gl: strip(glS), card: strip(cardS), switchV2, truth };
+  const keyOf = <T extends object>(arr: Tagged<T>[]) => arr.map((r) => r._k.replace(/^tw-[sg]/, "tw-sg"));
+  const keys = { bank: keyOf(bankS), switchRows: keyOf(swS), gl: keyOf(glS), card: keyOf(cardS) };
+  return { bank: strip(bankS), switchRows, gl: strip(glS), card: strip(cardS), switchV2, truth, keys };
 }
 
 export const SAMPLE_FILES = [
