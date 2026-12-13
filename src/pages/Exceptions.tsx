@@ -63,6 +63,14 @@ export default function Exceptions() {
     return out.sort((a, b) => (val(a) - val(b)) * sort.dir);
   }, [exceptions, q, proc, bt, age, amt, assignee, status, gl, sort, txns, esc, escOf, me]);
   const pg = usePagination(rows, 25);
+  const openParam = params.get("open");
+  const openedFor = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (openParam && openedFor.current !== openParam && exceptions.some((e) => e.id === openParam)) {
+      openedFor.current = openParam;
+      openException(openParam);
+    }
+  }, [openParam, exceptions, openException]);
 
   if (!hasRun) return <QuickStart title="Exceptions" />;
 
@@ -207,8 +215,7 @@ export default function Exceptions() {
                   <th className="px-3 py-2.5 font-medium">Record</th>
                   <SortH k="amount" right>Amount</SortH>
                   <SortH k="confidence">AI root cause</SortH>
-                  <SortH k="age">Age / SLA</SortH>
-                  <th className="px-3 py-2.5 font-medium">Escalation</th>
+                  <SortH k="age">Age · escalation</SortH>
                   <th className="px-3 py-2.5 font-medium">Assignee</th>
                   <th className="px-3 py-2.5 font-medium">Status</th>
                 </tr>
@@ -239,14 +246,15 @@ export default function Exceptions() {
                           <p className="mt-1 max-w-[260px] truncate text-[11px] text-muted-foreground">{e.rootCause.reason}</p>
                         </Tip>
                       </td>
-                      <td className="px-3 py-2.5"><SlaBadge sla={slaOf(e.ageDays)} age={e.ageDays} /></td>
-                      <td className="px-3 py-2.5">
-                        <Tip content={escOf[e.id].why}>
-                          <span className="flex items-center gap-1.5 text-xs">
-                            <LevelChip level={escOf[e.id].level} /> {escOf[e.id].owner ? userName(escOf[e.id].owner).split(" ")[0] : ""}
+                      <td className="px-3 py-2.5" data-tour={e.amount === 300000 ? "exc-300k-escalation" : undefined}>
+                        <SlaBadge sla={slaOf(e.ageDays)} age={e.ageDays} />
+                        <Tip content={`${escOf[e.id].why}${escOf[e.id].next ? ` · ${escOf[e.id].next}` : ""}`}>
+                          <span className="mt-1 flex items-center gap-1 whitespace-nowrap text-[11px] text-muted-foreground">
+                            <LevelChip level={escOf[e.id].level} />
+                            {escOf[e.id].owner ? userName(escOf[e.id].owner).split(" ")[0] : "not escalated"}
+                            {escOf[e.id].next && e.status !== "resolved" && e.status !== "written_off" ? <span>· {escOf[e.id].next!.replace(/^escalates to (\w+) \(L\d\) in /, "→ $1 in ")}</span> : null}
                           </span>
                         </Tip>
-                        {escOf[e.id].next && e.status !== "resolved" && e.status !== "written_off" ? <p className="mt-0.5 whitespace-nowrap text-[11px] text-muted-foreground">{escOf[e.id].next}</p> : null}
                       </td>
                       <td className="px-3 py-2.5">
                         <span className="flex items-center gap-1.5 text-xs">

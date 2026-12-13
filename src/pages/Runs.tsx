@@ -82,17 +82,17 @@ export default function Runs() {
                         <span className="font-mono text-xs font-medium">{r.id}</span>
                         <p className="text-[11px] text-muted-foreground">Business date {fmtDate(r.businessDate)}{r.rerunOf ? ` · re-run of ${r.rerunOf}` : ""}</p>
                       </td>
-                      <td className="px-3 py-2.5 text-xs">{fmtDateTime(r.ranAt)}</td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-xs">{fmtDateTime(r.ranAt)}</td>
                       <td className="px-3 py-2.5">
                         <span className="flex items-center gap-1.5 text-xs">
-                          <Avatar userId={r.by} size={22} /> {userName(r.by)}
+                          <Avatar userId={r.by} size={22} /> <span className="whitespace-nowrap">{userName(r.by)}</span>
                         </span>
                       </td>
                       <td className="px-3 py-2.5 text-right num">{r.stats.totalRecords.toLocaleString("en-IN")}</td>
                       <td className="px-3 py-2.5 text-right num">{r.stats.matched.toLocaleString("en-IN")}</td>
                       <td className="px-3 py-2.5 text-right num">{r.stats.exceptions}</td>
                       <td className="px-3 py-2.5 text-right font-medium num">{pct(r.stats.autoRate)}</td>
-                      <td className="px-3 py-2.5">
+                      <td className="whitespace-nowrap px-3 py-2.5">
                         <Badge variant={STATUS[r.status].v}>{STATUS[r.status].label}</Badge>
                         {r.dayClosed ? (
                           <Tip content="Business day closed — read-only">

@@ -59,21 +59,21 @@ const at = (d: string, hm: string) => new Date(`${d}T${hm}:00+05:30`).toISOStrin
 export function seedRuns(): RunRecord[] {
   const day = (offset: number) => addDays(BUSINESS_DATE, offset);
   const st = (total: number, rate: number, auto: number, exc: number, sug: number) => ({
-    totalRecords: total, matched: Math.round((total * rate) / 100), autoMatched: Math.round((total * auto) / 200), suggested: sug, exceptions: exc, matchRate: rate, autoRate: auto,
+    totalRecords: total, matched: Math.round((total * rate) / 100), autoMatched: Math.round((total * auto) / 210), suggested: sug, exceptions: exc, matchRate: rate, autoRate: auto,
   });
   return [
-    { id: "RUN-0401", ranAt: at(day(-8), "09:12"), by: "robin", businessDate: day(-9), stats: st(1342, 93.8, 88.1, 61, 34), status: "superseded", dayClosed: true },
+    { id: "RUN-0401", ranAt: at(day(-8), "09:12"), by: "robin", businessDate: day(-9), stats: st(1688, 81.9, 80.2, 61, 104), status: "superseded", dayClosed: true },
     {
-      id: "RUN-0402", ranAt: at(day(-8), "11:40"), by: "robin", businessDate: day(-9), stats: st(1342, 96.9, 91.0, 44, 30), status: "rolled_back", dayClosed: true,
+      id: "RUN-0402", ranAt: at(day(-8), "11:40"), by: "robin", businessDate: day(-9), stats: st(1688, 96.9, 95.0, 44, 30), status: "rolled_back", dayClosed: true,
       rollback: { proposalId: "APR-1987", reason: "GL extract was loaded twice — every GL line matched against a duplicate.", requestedBy: "robin", requestedAt: at(day(-8), "12:05"), approvedBy: "keshav", approvedAt: at(day(-8), "12:21"), matchesReleased: 611, exceptionsRaised: 0 },
     },
-    { id: "RUN-0403", ranAt: at(day(-8), "12:30"), by: "robin", businessDate: day(-9), stats: st(1342, 94.1, 88.4, 59, 33), status: "superseded", dayClosed: true, rerunOf: "RUN-0402" },
-    { id: "RUN-0406", ranAt: at(day(-2), "09:05"), by: "ananya", businessDate: day(-3), stats: st(1360, 94.6, 89.2, 55, 31), status: "superseded", dayClosed: true },
+    { id: "RUN-0403", ranAt: at(day(-8), "12:30"), by: "robin", businessDate: day(-9), stats: st(1688, 82.4, 80.6, 59, 101), status: "superseded", dayClosed: true, rerunOf: "RUN-0402" },
+    { id: "RUN-0406", ranAt: at(day(-2), "09:05"), by: "ananya", businessDate: day(-3), stats: st(1694, 83.0, 81.1, 55, 99), status: "superseded", dayClosed: true },
     {
-      id: "RUN-0407", ranAt: at(day(-1), "09:20"), by: "robin", businessDate: day(-2), stats: st(1371, 98.2, 95.6, 21, 12), status: "rolled_back", dayClosed: true,
+      id: "RUN-0407", ranAt: at(day(-1), "09:20"), by: "robin", businessDate: day(-2), stats: st(1699, 95.6, 94.8, 21, 12), status: "rolled_back", dayClosed: true,
       rollback: { proposalId: "APR-1996", reason: "Experimental IMPS rule R-103 went live by mistake — 227 false matches in the backtest.", requestedBy: "robin", requestedAt: at(day(-1), "10:02"), approvedBy: "keshav", approvedAt: at(day(-1), "10:14"), matchesReleased: 233, exceptionsRaised: 41 },
     },
-    { id: "RUN-0408", ranAt: at(day(-1), "10:30"), by: "robin", businessDate: day(-2), stats: st(1371, 94.3, 88.9, 58, 32), status: "superseded", dayClosed: true, rerunOf: "RUN-0407" },
-    { id: "RUN-0409", ranAt: at(day(0), "09:10"), by: "vikram", businessDate: day(-1), stats: st(1355, 94.0, 88.5, 60, 33), status: "superseded", dayClosed: true },
+    { id: "RUN-0408", ranAt: at(day(-1), "10:30"), by: "robin", businessDate: day(-2), stats: st(1699, 82.7, 80.9, 58, 102), status: "superseded", dayClosed: true, rerunOf: "RUN-0407" },
+    { id: "RUN-0409", ranAt: at(day(0), "09:10"), by: "vikram", businessDate: day(-1), stats: st(1702, 83.1, 81.4, 52, 100), status: "superseded", dayClosed: true },
   ];
 }

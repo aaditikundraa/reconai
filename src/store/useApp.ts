@@ -8,8 +8,10 @@ import type {
   AuditEntry, BacktestResult, Match, MatchingRule, Proposal, ReconException, RuleCondition, RunRecord, RunSummary, SourceKind, Txn, UploadedFile, ProcessCode,
 } from "@/lib/types";
 import { canProposeRollback, planRollback, seedRuns } from "@/lib/runs";
-import { DEFAULT_MATRIX, matrixSummary, validateMatrix, type EscalationRule } from "@/lib/escalation";
-import { BUSINESS_DATE, USER_MAP } from "@/lib/constants";
+import { DEFAULT_MATRIX, describeEscalation, matrixSummary, validateMatrix, type EscalationRule } from "@/lib/escalation";
+import { EXC_HEAD, emailFor, excLink, exceptionRows, type AppNotification, type OutboxEmail } from "@/lib/notify";
+import { uniqueOpen } from "@/lib/metrics";
+import { BREAK_INFO, BUSINESS_DATE, GL_ACCOUNTS, PROCESS_MAP, USERS, USER_MAP, userName } from "@/lib/constants";
 import { reconcile, summarize } from "@/lib/recon";
 import type { MappingTemplate } from "@/lib/fieldMapper";
 import { buildContext, classifyRecord, glAccountFor, suggestedFix, ageOf, complexityOf, sideOf } from "@/lib/classifier";
@@ -40,9 +42,14 @@ interface Persisted {
   hasRun: boolean;
   apiKey: string;
   useClaude: boolean;
-  seq: { exc: number; prop: number; audit: number; match: number; run: number };
+  seq: { exc: number; prop: number; audit: number; match: number; run: number; note: number };
   runs: RunRecord[];
   escalation: EscalationRule[];
+  notifications: AppNotification[];
+  outbox: OutboxEmail[];
+  /** last notified escalation level per exception, and suspense items already announced */
+  escSnapshot: Record<string, number>;
+  suspenseSeen: string[];
   tour: { active: boolean; step: number };
   baseline?: { matchRate: number; openValue: number; suspense: number };
 }
@@ -60,6 +67,7 @@ interface Actions {
   runReconciliation: (opts?: { rerunOf?: string }) => RunSummary;
   proposeRunRollback: (runId: string, reason: string) => Result;
   proposeEscalationMatrix: (matrix: EscalationRule[], reason: string) => Result;
+  markRead: (ids: string[] | "all") => void;
   acceptSuggestion: (matchId: string, reason: string) => Result;
   rejectSuggestion: (matchId: string, reason: string) => Result;
   editSuggestion: (matchId: string, newCounterpartId: string, reason: string) => Result;
@@ -107,9 +115,13 @@ const initial = (): Persisted => {
     hasRun: false,
     apiKey: "",
     useClaude: false,
-    seq: { exc: 5000, prop: 3000, audit: 1, match: 9000, run: 409 },
+    seq: { exc: 5000, prop: 3000, audit: 1, match: 9000, run: 409, note: 0 },
     runs: seedRuns(),
     escalation: DEFAULT_MATRIX,
+    notifications: [],
+    outbox: [],
+    escSnapshot: {},
+    suspenseSeen: [],
     tour: { active: false, step: 0 },
   };
 };
@@ -137,8 +149,88 @@ export const useApp = create<AppState>()(
       const newProposal = (p: Omit<Proposal, "id" | "createdAt" | "status" | "approvals" | "maker">): Proposal => {
         const seq = get().seq.prop + 1;
         set({ seq: { ...get().seq, prop: seq } });
-        return { ...p, id: `APR-${seq}`, createdAt: now(), status: "pending", approvals: [], maker: get().currentUser! };
+        const out: Proposal = { ...p, id: `APR-${seq}`, createdAt: now(), status: "pending", approvals: [], maker: get().currentUser! };
+        announceProposal(out);
+        return out;
       };
+      /** raise an in-app notification for each recipient, plus the e-mail the system would send */
+      const notify = (to: string[], n: Omit<AppNotification, "id" | "read" | "emailId" | "to" | "at">, table: OutboxEmail["table"] = { head: [], rows: [] }) => {
+        let seq = get().seq.note;
+        const at = now();
+        const notes: AppNotification[] = [];
+        const mails: OutboxEmail[] = [];
+        for (const userId of [...new Set(to)]) {
+          seq++;
+          const id = `NTF-${String(seq).padStart(4, "0")}`;
+          const emailId = `MAIL-${String(seq).padStart(4, "0")}`;
+          notes.push({ ...n, id, to: userId, at, read: false, emailId });
+          mails.push(emailFor({ ...n, to: userId, at }, table, emailId));
+        }
+        set({ notifications: [...get().notifications, ...notes], outbox: [...get().outbox, ...mails], seq: { ...get().seq, note: seq } });
+      };
+      const approversOf = (p: Proposal) => USERS.filter((u) => u.canLogin && canApprove(p, u).ok).map((u) => u.id);
+      const announceProposal = (p: Proposal) => {
+        const to = approversOf(p);
+        if (!to.length) return;
+        notify(to, {
+          kind: "approval",
+          title: `${p.id} is waiting for your approval`,
+          body: `${userName(p.maker)} proposed: ${p.description}${p.amount ? ` (${inr(p.amount)})` : ""}. Reason given: “${p.reason}”.`,
+          link: "/approvals",
+          excId: p.exceptionIds[0],
+        }, { head: ["Proposal", "Type", "Maker", "Amount", "Risk"], rows: [[p.id, p.type.replace("_", " "), userName(p.maker), p.amount ? inr(p.amount) : "—", isHighRisk(p) ? "High" : "Low"]] });
+      };
+      /** after a run or a matrix change: tell owners about exceptions whose escalation level went up */
+      const escalationSweep = (cause: string) => {
+        const s = get();
+        const open = uniqueOpen(s.exceptions).filter((e) => e.status === "open" || e.status === "investigating" || e.status === "proposed");
+        const snap = { ...s.escSnapshot };
+        const byOwner = new Map<string, { e: ReconException; level: number }[]>();
+        for (const e of open) {
+          const d = describeEscalation(e, s.escalation);
+          if (d.level > (snap[e.id] ?? 0) && d.owner) {
+            const l = byOwner.get(d.owner) ?? [];
+            l.push({ e, level: d.level });
+            byOwner.set(d.owner, l);
+          }
+          snap[e.id] = d.level;
+        }
+        set({ escSnapshot: snap });
+        for (const [owner, items] of byOwner) {
+          const sorted = items.sort((a, b) => b.e.amount - a.e.amount);
+          const lvl = Math.max(...items.map((x) => x.level));
+          const total = items.reduce((a, x) => a + x.e.amount, 0);
+          notify([owner], {
+            kind: "escalation",
+            title: `${items.length} exception${items.length === 1 ? "" : "s"} escalated to you (L${lvl})`,
+            body: `${cause}: ${items.length} open exception${items.length === 1 ? " has" : "s have"} reached your level in the escalation matrix, worth ${inr(total, { decimals: false })} in total. The largest are listed below.`,
+            link: "/exceptions?level=mine",
+          }, { head: EXC_HEAD, rows: exceptionRows(sorted.slice(0, 8).map((x) => x.e)) });
+          for (const { e, level } of sorted.filter((x) => x.level >= 2 && x.e.amount >= 100000).slice(0, 3))
+            notify([owner], {
+              kind: "escalation",
+              title: `${e.id} (${inr(e.amount, { decimals: false })}) escalated to you — L${level}`,
+              body: `${describeEscalation(e, s.escalation).why}. ${BREAK_INFO[e.rootCause.type].label} on ${PROCESS_MAP[e.process].name}, ${e.ageDays} day${e.ageDays === 1 ? "" : "s"} old, ${e.assignee ? `assigned to ${userName(e.assignee)}` : "not yet assigned"}.`,
+              link: excLink(e.id),
+              excId: e.id,
+            }, { head: EXC_HEAD, rows: exceptionRows([e]) });
+        }
+      };
+      /** new items above ₹1 L parked in a suspense GL */
+      const suspenseSweep = () => {
+        const s = get();
+        const fresh = uniqueOpen(s.exceptions).filter((e) => (e.glAccount === "2190" || e.glAccount === "2999") && e.amount > 100000 && !s.suspenseSeen.includes(e.txnId));
+        set({ suspenseSeen: [...s.suspenseSeen, ...fresh.map((e) => e.txnId)] });
+        for (const e of fresh.sort((a, b) => b.amount - a.amount).slice(0, 5))
+          notify(["keshav", "pabitra"], {
+            kind: "suspense",
+            title: `${inr(e.amount, { decimals: false })} landed in suspense (GL ${e.glAccount})`,
+            body: `${e.id} on ${PROCESS_MAP[e.process].name} was parked in ${GL_ACCOUNTS[e.glAccount]}. AI root cause: ${BREAK_INFO[e.rootCause.type].label} — ${e.rootCause.reason}`,
+            link: excLink(e.id),
+            excId: e.id,
+          }, { head: EXC_HEAD, rows: exceptionRows([e]) });
+      };
+
       /** create exceptions for records that are no longer covered by any active match */
       const exceptionsFor = (txnIds: string[], recon: Match["reconId"], matches: Match[]): ReconException[] => {
         const s = get();
@@ -237,6 +329,18 @@ export const useApp = create<AppState>()(
             entityId: runId,
             after: `${summary.autoMatched} auto-matched · ${summary.suggested} suggested · ${summary.exceptions} exceptions · ${summary.matchRate.toFixed(1)}% match rate`,
           });
+          if (firstRun) {
+            const waiting = get().proposals.filter((p) => p.status === "pending" && canApprove(p, USER_MAP.keshav).ok);
+            if (waiting.length)
+              notify(["keshav"], {
+                kind: "approval",
+                title: `${waiting.length} proposals are waiting for your approval`,
+                body: `Your team proposed ${waiting.length} matches, write-offs and rule changes overnight. ${waiting.filter(isHighRisk).length} are high-risk and must be reviewed one by one.`,
+                link: "/approvals",
+              }, { head: ["Proposal", "What", "Maker", "Amount"], rows: waiting.map((p) => [p.id, p.description, userName(p.maker), p.amount ? inr(p.amount) : "—"]) });
+          }
+          escalationSweep(`Run ${runId}`);
+          suspenseSweep();
           return summary;
         },
 
@@ -396,6 +500,8 @@ export const useApp = create<AppState>()(
           if (stage === "checker" && needsFinance(p)) {
             set({ proposals: s.proposals.map((x) => (x.id === p.id ? { ...x, approvals, status: "pending_finance" } : x)) });
             log({ action: "Approved (stage 1 of 2)", entityType: "proposal", entityId: p.id, before: "pending", after: "pending Finance Controller", reason: comment });
+            announceProposal({ ...p, approvals, status: "pending_finance" });
+            notify([p.maker], { kind: "decision", title: `${p.id} approved by ${user.name.split(" ")[0]} — now with Finance`, body: `Stage 1 of 2 is done. Write-offs above ₹1 L also need the Finance Controller.`, link: "/approvals", excId: p.exceptionIds[0] });
             return { ok: true, message: `${p.id} approved — routed to the Finance Controller for second approval (write-off above ₹1 L).` };
           }
           set({ proposals: get().proposals.map((x) => (x.id === p.id ? { ...x, approvals, status: "approved" } : x)) });
@@ -447,6 +553,14 @@ export const useApp = create<AppState>()(
             log({ action: "Rule went live", entityType: "rule", entityId: p.ruleId, after: `v${p.ruleVersion}` });
           }
           log({ action: stage === "finance" ? "Approved (Finance sign-off)" : "Approved", entityType: "proposal", entityId: p.id, before: p.status, after: "approved", reason: comment });
+          notify([p.maker], {
+            kind: "decision",
+            title: `${p.id} approved by ${user.name.split(" ")[0]}`,
+            body: `Your proposal “${p.description}” was approved${comment ? ` with the comment “${comment}”` : ""}. It is now final and in the audit trail.`,
+            link: p.exceptionIds[0] ? excLink(p.exceptionIds[0]) : "/approvals",
+            excId: p.exceptionIds[0],
+          }, { head: ["Proposal", "Decision", "By"], rows: [[p.id, "Approved", user.name]] });
+          if (p.type === "escalation_matrix") escalationSweep("Escalation matrix changed");
           recompute();
           return { ok: true, message: `${p.id} approved.` };
         },
@@ -468,6 +582,13 @@ export const useApp = create<AppState>()(
           if (p.type === "rule" && p.ruleId) set({ rules: get().rules.map((r) => (r.id === p.ruleId ? { ...r, state: r.liveVersion ? "live" : "draft" } : r)) });
           if (p.type === "run_rollback" && p.runId) set({ runs: get().runs.map((r) => (r.id === p.runId && r.status === "rollback_pending" ? { ...r, status: "active" as const, rollback: undefined } : r)) });
           log({ action: "Rejected", entityType: "proposal", entityId: p.id, before: p.status, after: "rejected", reason });
+          notify([p.maker], {
+            kind: "decision",
+            title: `${p.id} rejected by ${user.name.split(" ")[0]}`,
+            body: `Your proposal “${p.description}” was returned with the reason “${reason}”. Review it and propose again if needed.`,
+            link: p.exceptionIds[0] ? excLink(p.exceptionIds[0]) : "/approvals",
+            excId: p.exceptionIds[0],
+          }, { head: ["Proposal", "Decision", "By", "Reason"], rows: [[p.id, "Rejected", user.name, reason]] });
           recompute();
           return { ok: true, message: `${p.id} rejected and returned to ${USER_MAP[p.maker]?.name ?? p.maker}.` };
         },
@@ -560,6 +681,10 @@ export const useApp = create<AppState>()(
         setApiKey: (key, use) => {
           set({ apiKey: key.trim(), useClaude: use && !!key.trim() });
           log({ action: use && key ? "Enabled Claude API mode" : "Using rule-based assistant", entityType: "system", entityId: "assistant" });
+        },
+        markRead: (ids) => {
+          const me_ = get().currentUser;
+          set({ notifications: get().notifications.map((n) => (n.to === me_ && (ids === "all" || ids.includes(n.id)) ? { ...n, read: true } : n)) });
         },
         openException: (id) => set({ drawer: { type: "exception", id } }),
         openMatch: (id) => set({ drawer: { type: "match", id } }),

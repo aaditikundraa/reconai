@@ -66,7 +66,7 @@ export default function ThreeWay() {
           onClick={() => setStatus("")}
           className={cn("rounded-xl border bg-card p-3 text-left shadow-[0_1px_2px_rgba(16,24,40,.04)] transition hover:border-primary/40", status === "" && "ring-2 ring-primary/40")}
         >
-          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">All items</p>
+          <p className="min-h-[28px] text-[11px] font-medium uppercase leading-tight tracking-wide text-muted-foreground">All items</p>
           <p className="mt-1 text-xl font-semibold num">{total}</p>
           <p className="text-xs text-muted-foreground num">{inrShort(totalValue)}</p>
         </button>
@@ -76,9 +76,9 @@ export default function ThreeWay() {
             onClick={() => setStatus(s.status)}
             className={cn("rounded-xl border bg-card p-3 text-left shadow-[0_1px_2px_rgba(16,24,40,.04)] transition hover:border-primary/40", status === s.status && "ring-2 ring-primary/40")}
           >
-            <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-              <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: THREE_WAY_INFO[s.status].color }} />
-              <span className="truncate">{THREE_WAY_INFO[s.status].label}</span>
+            <p className="flex min-h-[28px] items-start gap-1.5 text-[11px] font-medium uppercase leading-tight tracking-wide text-muted-foreground">
+              <span className="mt-0.5 h-2 w-2 shrink-0 rounded-full" style={{ background: THREE_WAY_INFO[s.status].color }} />
+              <span>{THREE_WAY_INFO[s.status].label}</span>
             </p>
             <p className="mt-1 text-xl font-semibold num">{s.count}</p>
             <p className="text-xs text-muted-foreground num">{inrShort(s.value)}</p>

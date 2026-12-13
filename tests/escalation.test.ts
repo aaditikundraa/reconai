@@ -55,3 +55,30 @@ describe("escalation-matrix changes go through maker-checker", () => {
     expect(useApp.getState().audit.some((a) => a.action === "Escalation matrix changed" && a.actor === "pabitra")).toBe(true);
   });
 });
+
+describe("notifications", () => {
+  it("raises escalation, suspense, approval and decision notifications with matching outbox e-mails", async () => {
+    const { txns } = await import("./helpers");
+    const s = useApp.getState();
+    s.resetDemo();
+    s.setUser("robin");
+    s.ingestFile({ name: "all.csv", source: "bank", rows: 1, mapping: [], renamedColumns: [], reordered: false, loadedAt: "" }, txns);
+    useApp.getState().runReconciliation();
+    const n = useApp.getState().notifications;
+    expect(n.some((x) => x.to === "robin" && x.kind === "escalation")).toBe(true);
+    expect(n.some((x) => x.to === "keshav" && x.kind === "suspense" && x.title.includes("3,00,000"))).toBe(true);
+    expect(n.some((x) => x.to === "keshav" && x.kind === "approval")).toBe(true);
+    expect(useApp.getState().outbox).toHaveLength(n.length);
+    // a re-run does not repeat escalations that were already announced
+    const before = n.filter((x) => x.kind === "escalation").length;
+    const exc = useApp.getState().exceptions.find((e) => e.status === "open" && e.amount < 100000)!;
+    expect(useApp.getState().proposeWriteOff(exc.id, "Immaterial difference; cost of investigation exceeds amount.").ok).toBe(true);
+    expect(useApp.getState().notifications.some((x) => x.to === "keshav" && x.kind === "approval" && x.title.startsWith("APR-3"))).toBe(true);
+    useApp.getState().setUser("keshav");
+    const p = useApp.getState().proposals.find((x) => x.maker === "robin")!;
+    useApp.getState().reject(p.id, "Attach the remitter confirmation first.");
+    const decision = useApp.getState().notifications.find((x) => x.to === "robin" && x.kind === "decision");
+    expect(decision?.title).toContain("rejected");
+    expect(useApp.getState().notifications.filter((x) => x.kind === "escalation")).toHaveLength(before);
+  });
+});
