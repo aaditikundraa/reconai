@@ -3,17 +3,16 @@ import { toast } from "sonner";
 import { Check, Eye, GitCompareArrows, Search, X } from "lucide-react";
 import type { BreakType, Match, ReconId } from "@/lib/types";
 import { BREAK_INFO, BREAK_TYPES, RECON_LABEL } from "@/lib/constants";
-import { inr } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { useApp } from "@/store/useApp";
 import { useMe, useTxnMap } from "@/store/hooks";
-import { BreakBadge, Confidence, EmptyState, PageHeader, Pager, ReasonDialog, usePagination } from "@/components/shared";
+import { Amount, BreakBadge, Confidence, DataTable, EmptyState, PageHeader, Pager, ReasonDialog, ViewTabs, usePagination } from "@/components/shared";
 import { PASS_LABEL, STATUS_BADGE } from "@/components/MatchDrawer";
 import { QuickStart } from "@/components/QuickStart";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Input, NativeSelect } from "@/components/ui/input";
-import { Checkbox, TabsList, TabsRoot, TabsTrigger, Tip } from "@/components/ui/misc";
+import { Checkbox, Tip } from "@/components/ui/misc";
 
 type Tab = "suggested" | "pending_approval" | "auto" | "decided";
 
@@ -62,64 +61,71 @@ export default function Matches() {
         description="Everything under 95% confidence waits here. Nothing below the threshold is ever auto-accepted."
         why={"Robin: “Not blindly. I'd want to see which fields matched and why.”"}
       />
-      <TabsRoot value={tab} onValueChange={(v) => { setTab(v as Tab); setSel(new Set()); }}>
-        <div className="mb-4 flex flex-wrap items-center gap-3">
-          <TabsList>
-            <TabsTrigger value="suggested">Suggested <Badge variant="default">{counts.suggested}</Badge></TabsTrigger>
-            <TabsTrigger value="pending_approval">Awaiting checker <Badge variant="warning">{counts.pending_approval}</Badge></TabsTrigger>
-            <TabsTrigger value="auto">Auto-matched <Badge variant="success">{counts.auto}</Badge></TabsTrigger>
-            <TabsTrigger value="decided">Decided <Badge variant="secondary">{counts.decided}</Badge></TabsTrigger>
-          </TabsList>
-          <div className="relative ml-auto">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search id, ref, narration, amount" className="w-64 pl-8" />
-          </div>
-          <NativeSelect value={recon} onChange={(e) => setRecon(e.target.value as ReconId | "")} aria-label="Reconciliation">
-            <option value="">All reconciliations</option>
-            {(Object.keys(RECON_LABEL) as ReconId[]).map((r) => (
-              <option key={r} value={r}>
-                {RECON_LABEL[r]}
-              </option>
-            ))}
-          </NativeSelect>
-          <NativeSelect value={bt} onChange={(e) => setBt(e.target.value as BreakType | "")} aria-label="Break type">
-            <option value="">All break types</option>
-            {BREAK_TYPES.map((b) => (
-              <option key={b} value={b}>
-                {BREAK_INFO[b].label}
-              </option>
-            ))}
-          </NativeSelect>
+      <ViewTabs
+        value={tab}
+        onChange={(v) => { setTab(v); setSel(new Set()); }}
+        views={[
+          { key: "suggested" as Tab, label: "Suggested", count: counts.suggested },
+          { key: "pending_approval" as Tab, label: "Awaiting checker", count: counts.pending_approval },
+          { key: "auto" as Tab, label: "Auto-matched", count: counts.auto },
+          { key: "decided" as Tab, label: "Decided", count: counts.decided },
+        ]}
+      />
+      <div className="mb-4 mt-4 flex flex-wrap items-center gap-2">
+        <div className="relative w-full max-w-[280px]">
+          <Search className="absolute left-2.5 top-2 h-4 w-4 text-subtle" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search id, ref, narration, amount" className="h-8 rounded-full pl-8 text-table" aria-label="Search matches" />
         </div>
-      </TabsRoot>
-
-      {tab === "suggested" && sel.size > 0 && canAct ? (
-        <div className="mb-3 flex items-center gap-2 rounded-lg border bg-accent/60 px-3 py-2 text-sm">
-          <span className="font-medium">{sel.size} selected</span>
-          <Button size="xs" variant="success" onClick={() => setBulk("accept")}>
-            <Check /> Accept selected
-          </Button>
-          <Button size="xs" variant="outline" onClick={() => setBulk("reject")}>
-            <X /> Reject selected
-          </Button>
-          <button className="ml-auto text-xs text-muted-foreground hover:underline" onClick={() => setSel(new Set())}>
-            Clear
-          </button>
-        </div>
-      ) : null}
+        <NativeSelect value={recon} onChange={(e) => setRecon(e.target.value as ReconId | "")} aria-label="Reconciliation" className={cn("h-8 rounded-full pl-3 text-caption font-medium", recon ? "border-primary/40 bg-primary/10 text-primary" : "text-muted-foreground")}>
+          <option value="">All reconciliations</option>
+          {(Object.keys(RECON_LABEL) as ReconId[]).map((r) => (
+            <option key={r} value={r}>
+              {RECON_LABEL[r]}
+            </option>
+          ))}
+        </NativeSelect>
+        <NativeSelect value={bt} onChange={(e) => setBt(e.target.value as BreakType | "")} aria-label="Break type" className={cn("h-8 rounded-full pl-3 text-caption font-medium", bt ? "border-primary/40 bg-primary/10 text-primary" : "text-muted-foreground")}>
+          <option value="">All break types</option>
+          {BREAK_TYPES.map((b) => (
+            <option key={b} value={b}>
+              {BREAK_INFO[b].label}
+            </option>
+          ))}
+        </NativeSelect>
+      </div>
 
       {rows.length === 0 ? (
         <EmptyState icon={GitCompareArrows} title={tab === "suggested" ? "No suggestions left to review" : "Nothing here"}>
           {tab === "suggested" ? "Every AI suggestion has been accepted or rejected. Accepted ones wait for a checker in the Approvals inbox." : "Try another tab or clear the filters."}
         </EmptyState>
       ) : (
-        <Card className="overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-secondary/50 text-left text-xs text-muted-foreground">
+        <DataTable
+          title={`${rows.length} match${rows.length === 1 ? "" : "es"}`}
+          selection={
+            tab === "suggested" && canAct
+              ? {
+                  count: sel.size,
+                  onClear: () => setSel(new Set()),
+                  actions: (
+                    <>
+                      <Button size="xs" variant="success" onClick={() => setBulk("accept")}>
+                        <Check /> Accept selected
+                      </Button>
+                      <Button size="xs" variant="outline" onClick={() => setBulk("reject")}>
+                        <X /> Reject selected
+                      </Button>
+                    </>
+                  ),
+                }
+              : undefined
+          }
+          footer={<Pager {...pg} />}
+        >
+            <table className="data-table">
+              <thead>
                 <tr>
                   {tab === "suggested" && canAct ? (
-                    <th className="w-10 px-3 py-2.5">
+                    <th className="w-10">
                       <Checkbox
                         aria-label="Select page"
                         checked={allSel}
@@ -131,22 +137,22 @@ export default function Matches() {
                       />
                     </th>
                   ) : null}
-                  <th className="px-3 py-2.5 font-medium">Match</th>
-                  <th className="px-3 py-2.5 font-medium">Records</th>
-                  <th className="px-3 py-2.5 text-right font-medium">Amount</th>
-                  <th className="px-3 py-2.5 font-medium">Pass</th>
-                  <th className="px-3 py-2.5 font-medium">Break type</th>
-                  <th className="px-3 py-2.5 font-medium">Confidence</th>
-                  <th className="px-3 py-2.5 text-right font-medium">Actions</th>
+                  <th>Match</th>
+                  <th>Records</th>
+                  <th className="text-right">Amount</th>
+                  <th>Pass</th>
+                  <th>Break type</th>
+                  <th>Confidence</th>
+                  <th className="text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {pg.slice.map((m, i) => {
                   const a = txns[m.aIds[0]];
                   return (
-                    <tr key={m.id} className="border-t transition hover:bg-secondary/40" data-tour={i === 0 ? "first-match-row" : undefined}>
+                    <tr key={m.id} data-selected={sel.has(m.id)} data-tour={i === 0 ? "first-match-row" : undefined}>
                       {tab === "suggested" && canAct ? (
-                        <td className="px-3 py-2.5">
+                        <td>
                           <Checkbox
                             aria-label={`Select ${m.id}`}
                             checked={sel.has(m.id)}
@@ -159,26 +165,26 @@ export default function Matches() {
                           />
                         </td>
                       ) : null}
-                      <td className="px-3 py-2.5">
-                        <button className="font-mono text-xs font-medium text-primary hover:underline" onClick={() => openMatch(m.id)}>
+                      <td>
+                        <button className="id-chip text-primary hover:underline" onClick={() => openMatch(m.id)}>
                           {m.id}
                         </button>
-                        <p className="text-[11px] text-muted-foreground">{RECON_LABEL[m.reconId]}</p>
+                        <p className="text-caption text-muted-foreground">{RECON_LABEL[m.reconId]}</p>
                       </td>
-                      <td className="max-w-[340px] px-3 py-2.5">
-                        <p className="truncate text-xs">{a?.text}</p>
-                        <p className="text-[11px] text-muted-foreground">
+                      <td className="max-w-[340px]">
+                        <p className="truncate text-caption">{a?.text}</p>
+                        <p className="text-caption text-muted-foreground">
                           {m.aIds.join(", ")} ↔ {m.bIds.length > 2 ? `${m.bIds.length} records` : m.bIds.join(", ")}
                         </p>
                       </td>
-                      <td className="px-3 py-2.5 text-right font-medium num">{inr(amountOf(m))}</td>
-                      <td className="px-3 py-2.5 text-xs text-muted-foreground">{PASS_LABEL[m.pass]}</td>
-                      <td className="px-3 py-2.5">{m.breakType ? <BreakBadge type={m.breakType} /> : <span className="text-xs text-muted-foreground">—</span>}</td>
-                      <td className="px-3 py-2.5">
+                      <td className="text-right font-medium"><Amount value={amountOf(m)} decimals /></td>
+                      <td className="text-caption text-muted-foreground">{PASS_LABEL[m.pass]}</td>
+                      <td>{m.breakType ? <BreakBadge type={m.breakType} /> : <span className="text-caption text-muted-foreground">—</span>}</td>
+                      <td>
                         <Confidence value={m.confidence} />
                         {tab === "decided" ? <Badge variant={STATUS_BADGE[m.status].v} className="ml-1.5">{STATUS_BADGE[m.status].label}</Badge> : null}
                       </td>
-                      <td className="px-3 py-2.5 text-right">
+                      <td className="text-right">
                         <div className="flex justify-end gap-1">
                           <Tip content="Open explanation">
                             <Button size="xs" variant="ghost" onClick={() => openMatch(m.id)} aria-label="View" data-tour={i === 0 ? "open-match" : undefined}>
@@ -197,11 +203,7 @@ export default function Matches() {
                 })}
               </tbody>
             </table>
-          </div>
-          <div className="border-t px-3">
-            <Pager {...pg} />
-          </div>
-        </Card>
+        </DataTable>
       )}
 
       <ReasonDialog

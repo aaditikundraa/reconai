@@ -173,10 +173,11 @@ export function SlaDot({ sla, className }: { sla: SlaStatus; className?: string 
   );
 }
 
-export function SlaBadge({ sla, age }: { sla: SlaStatus; age: number }) {
+export function SlaBadge({ sla, age, showAge = true }: { sla: SlaStatus; age: number; showAge?: boolean }) {
   return (
     <StatusBadge status={sla === "red" ? "breached" : sla === "amber" ? "at_risk" : "on_track"}>
-      {sla === "red" ? "Breached" : sla === "amber" ? "Due today" : "On track"} · {age}d
+      {sla === "red" ? "Breached" : sla === "amber" ? "Due today" : "On track"}
+      {showAge ? ` · ${age}d` : null}
     </StatusBadge>
   );
 }
