@@ -59,6 +59,12 @@ function Rich({ text, onRef, onPage }: { text: string; onRef: (id: string) => vo
   return <div className="text-sm leading-relaxed">{out}</div>;
 }
 
+let pendingQuestion: string | null = null;
+/** Lets the command palette hand a question to the assistant before it opens. */
+export function queueAssistantQuestion(q: string) {
+  pendingQuestion = q;
+}
+
 export function AssistantPanel() {
   const open = useApp((s) => s.assistantOpen);
   const setOpen = useApp((s) => s.setAssistant);
@@ -102,6 +108,15 @@ export function AssistantPanel() {
     setMsgs((m) => [...m, reply]);
     setBusy(false);
   };
+
+  React.useEffect(() => {
+    if (open && pendingQuestion) {
+      const pq = pendingQuestion;
+      pendingQuestion = null;
+      void ask(pq);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   const onRef = (id: string) => {
     setOpen(false);

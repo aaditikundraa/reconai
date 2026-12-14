@@ -32,16 +32,16 @@ export function NotificationBell() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="icon" className="relative" aria-label={`Notifications (${unread} unread)`} data-tour="bell">
+        <Button variant="ghost" size="icon" className="relative" aria-label={`Notifications (${unread} unread)`} data-tour="bell">
           <Bell />
           {unread ? (
-            <span className="absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white num">{unread > 99 ? "99+" : unread}</span>
+            <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-semibold text-white ring-2 ring-background num dark:text-slate-950">{unread > 99 ? "99+" : unread}</span>
           ) : null}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-[400px] p-0" data-tour="bell-panel">
-        <div className="flex items-center justify-between border-b px-3 py-2.5">
-          <p className="text-sm font-semibold">Notifications</p>
+        <div className="flex items-center justify-between border-b px-4 py-3">
+          <p className="text-section">Notifications</p>
           <div className="flex items-center gap-1">
             <Button size="xs" variant="ghost" disabled={!unread} onClick={() => markRead("all")}>
               <CheckCheck /> Mark all read
@@ -73,9 +73,9 @@ export function NotificationBell() {
                     <Icon className="h-3.5 w-3.5" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className={cn("block text-[13px] leading-snug", !n.read && "font-semibold")}>{n.title}</span>
-                    <span className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{n.body}</span>
-                    <span className="mt-0.5 block text-[11px] text-muted-foreground/80">{fmtDateTime(n.at)}</span>
+                    <span className={cn("block text-table", !n.read && "font-semibold")}>{n.title}</span>
+                    <span className="mt-0.5 line-clamp-2 text-caption text-muted-foreground">{n.body}</span>
+                    <span className="mt-1 block text-micro text-subtle num">{fmtDateTime(n.at)}</span>
                   </span>
                   {!n.read ? <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary" aria-label="unread" /> : null}
                 </DropdownMenuItem>
@@ -83,7 +83,7 @@ export function NotificationBell() {
             })
           )}
         </div>
-        <div className="flex items-center justify-between border-t px-3 py-2 text-xs">
+        <div className="flex items-center justify-between border-t px-4 py-2 text-caption">
           <span className="flex items-center gap-1 text-muted-foreground">
             <AlertTriangle className="h-3 w-3" /> Also sent by e-mail (simulated)
           </span>
