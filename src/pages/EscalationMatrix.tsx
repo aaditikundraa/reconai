@@ -35,7 +35,7 @@ export default function EscalationMatrix() {
   const update = (i: number, patch: Partial<EscalationRule>) => setDraft(draft.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
   return (
-    <div className="max-w-5xl">
+    <div>
       <Link to="/settings" className="mb-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
         <ArrowLeft className="h-3.5 w-3.5" /> Settings
       </Link>
@@ -110,7 +110,7 @@ export default function EscalationMatrix() {
                       {PROCESSES.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
                     </NativeSelect>
                   </td>
-                  <td className="text-right">
+                  <td className="w-12 text-right">
                     <Button size="icon" variant="ghost" aria-label="Remove row" disabled={!canEdit || draft.length <= 3} onClick={() => setDraft(draft.filter((_, j) => j !== i))}>
                       <Trash2 />
                     </Button>
@@ -150,11 +150,11 @@ export default function EscalationMatrix() {
           </CardHeader>
           <CardContent className="grid grid-cols-4 gap-2 text-center">
             {["Not yet", "L1", "L2", "L3"].map((l, i) => (
-              <div key={l} className="rounded-lg border p-2">
-                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">{l}</p>
-                <p className="text-lg font-semibold num">
+              <div key={l} className="rounded-lg bg-muted/50 p-3">
+                <p className="text-caption font-medium text-muted-foreground">{l}</p>
+                <p className="mt-1 text-[20px] font-semibold leading-7 num">
                   {now[i]}
-                  {dirty && next[i] !== now[i] ? <span className="text-sm text-primary"> → {next[i]}</span> : null}
+                  {dirty && next[i] !== now[i] ? <span className="text-table text-primary"> → {next[i]}</span> : null}
                 </p>
               </div>
             ))}

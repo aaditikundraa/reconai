@@ -106,7 +106,7 @@ export function answerRuleBased(question: string, s: AssistantInput): string {
     if (!mine.length) return `Nothing is escalated to **${s.user.name}** right now. Across the team: ${byLevel.map((n, i) => `L${i + 1} ${n}`).join(" · ")}. See the {{page:/settings/escalation|escalation matrix}}.`;
     return [
       `**${mine.length}** open exception${mine.length > 1 ? "s" : ""} worth **${inrShort(mine.reduce((a, x) => a + x.e.amount, 0))}** are escalated to you (${mine[0].v.label.split(" ·")[0]}${mine.some((x) => x.v.level !== mine[0].v.level) ? " and others" : ""}).`,
-      ...mine.slice(0, 6).map(({ e, v }) => `- ${e.id} · **${inr(e.amount)}** · L${v.level} because ${v.why.toLowerCase()}${v.next ? ` · ${v.next}` : ""}`),
+      ...mine.slice(0, 6).map(({ e, v }) => `- ${e.id} · **${inr(e.amount)}** · L${v.level} because ${v.why.charAt(0).toLowerCase() + v.why.slice(1)}${v.next ? ` · ${v.next}` : ""}`),
       mine.length > 6 ? `
 …and ${mine.length - 6} more: {{page:/exceptions?level=mine|open them all}}.` : `
 Filter the {{page:/exceptions?level=mine|exceptions list}} by “Escalated to me” to work them.`,

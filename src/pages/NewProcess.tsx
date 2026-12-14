@@ -95,22 +95,33 @@ export default function NewProcess() {
       </Link>
       <PageHeader title="New process" description="Set it up in four steps, test it on the bundled sample files, then send it for approval." />
 
-      <ol className="mb-5 grid grid-cols-5 gap-2" aria-label="Steps">
-        {STEPS.map((s, i) => (
-          <li key={s}>
-            <button
-              onClick={() => i <= step && setStep(i)}
-              className={cn("w-full rounded-lg border px-2.5 py-2 text-left text-xs transition", i === step ? "border-primary bg-primary/5 text-foreground" : i < step ? "bg-card text-foreground" : "bg-card text-muted-foreground")}
-              aria-current={i === step ? "step" : undefined}
-            >
-              <span className={cn("mr-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold", i < step ? "bg-success text-white" : i === step ? "bg-primary text-primary-foreground" : "bg-secondary")}>
-                {i < step ? <Check className="h-3 w-3" /> : i + 1}
-              </span>
-              {s}
-            </button>
-          </li>
-        ))}
-      </ol>
+      <div className="mb-6">
+        <div className="mb-3 flex items-center justify-between text-caption text-muted-foreground">
+          <span>Step <span className="font-medium text-foreground num">{step + 1}</span> of {STEPS.length}</span>
+          <span className="num">{Math.round((step / (STEPS.length - 1)) * 100)}% complete</span>
+        </div>
+        <div className="mb-4 h-1 overflow-hidden rounded-full bg-muted" aria-hidden>
+          <div className="h-full rounded-full bg-primary transition-all duration-200" style={{ width: `${(step / (STEPS.length - 1)) * 100}%` }} />
+        </div>
+        <ol className="grid grid-cols-5 gap-2" aria-label="Steps">
+          {STEPS.map((s, i) => (
+            <li key={s}>
+              <button
+                type="button"
+                onClick={() => i <= step && setStep(i)}
+                disabled={i > step}
+                className={cn("flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-caption font-medium transition-colors disabled:cursor-default", i === step ? "text-foreground" : i < step ? "text-foreground hover:text-primary" : "text-subtle")}
+                aria-current={i === step ? "step" : undefined}
+              >
+                <span className={cn("inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-micro font-semibold ring-1 ring-inset", i < step ? "bg-primary text-primary-foreground ring-primary" : i === step ? "bg-primary/10 text-primary ring-primary" : "bg-card text-subtle ring-border-strong")}>
+                  {i < step ? <Check className="h-3.5 w-3.5" /> : i + 1}
+                </span>
+                <span className="truncate">{s}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      </div>
 
       <Card>
         <CardContent className="space-y-5 p-6">

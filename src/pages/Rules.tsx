@@ -2,7 +2,7 @@ import * as React from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { FlaskConical, History, Plus, RotateCcw, Save, Send, Trash2, TriangleAlert, CheckCircle2, ShieldCheck } from "lucide-react";
+import { ArrowDownRight, ArrowRight, ArrowUpRight, FlaskConical, History, Plus, RotateCcw, Save, Send, Trash2, TriangleAlert, CheckCircle2, ShieldCheck } from "lucide-react";
 import type { MatchingRule, ProcessCode, RuleCondition, RuleField, RuleOperator, RuleState } from "@/lib/types";
 import { PROCESSES, PROCESS_MAP, userName } from "@/lib/constants";
 import { fmtDate, fmtDateTime } from "@/lib/format";
@@ -10,7 +10,7 @@ import { useApp } from "@/store/useApp";
 import { useMe } from "@/store/hooks";
 import { cn } from "@/lib/utils";
 import { Avatar, EmptyState, PageHeader, ReasonDialog } from "@/components/shared";
-import { axisTick, gridStroke, tooltipStyle } from "@/components/charts";
+import { CHART, axisProps, gridProps, legendProps, tooltipStyle } from "@/components/charts";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -273,10 +273,13 @@ function RuleEditor({
             <Label>Match two records when…</Label>
             <ConditionEditor conds={conds} onChange={setConds} disabled={locked} />
           </div>
-          <p className="rounded-md bg-secondary/60 px-3 py-2 text-xs text-muted-foreground">
-            In plain English: <span className="text-foreground">{conds.map(describeCondition).join(", and ")}</span>
-            {process !== "ALL" ? ` — only for ${PROCESS_MAP[process].name}` : " — for every process"}.
-          </p>
+          <div className="rounded-lg border border-primary/20 bg-primary/[0.05] px-4 py-3">
+            <p className="text-caption font-medium text-primary">The rule, in plain English</p>
+            <p className="mt-1 text-body">
+              Match when <span className="font-medium">{conds.map(describeCondition).join(", and ") || "…"}</span>
+              <span className="text-muted-foreground">{process !== "ALL" ? ` — only for ${PROCESS_MAP[process].name}` : " — for every process"}.</span>
+            </p>
+          </div>
           <div className="flex flex-wrap items-center gap-2 border-t pt-4">
             <Button variant="outline" disabled={locked || !dirty} onClick={() => onSave(process, conds, note)}>
               <Save /> {rule.state === "live" ? `Save as draft v${Math.max(...rule.versions.map((v) => v.version)) + 1}` : "Save draft"}
@@ -317,35 +320,46 @@ function RuleEditor({
         <CardContent>
           {bt ? (
             <>
-              <div className="grid gap-3 sm:grid-cols-4">
+              <div className="grid gap-3 sm:grid-cols-[1.4fr_1fr_1fr_1fr]">
+                <div className="rounded-lg bg-muted/50 p-4">
+                  <p className="text-caption font-medium text-muted-foreground">Match rate, before → after</p>
+                  <div className="mt-1.5 flex items-baseline gap-2 num">
+                    <span className="text-[20px] font-semibold leading-7 text-muted-foreground">{bt.beforeRate}%</span>
+                    <ArrowRight className="h-4 w-4 self-center text-subtle" aria-label="to" />
+                    <span className="text-[20px] font-semibold leading-7">{bt.afterRate}%</span>
+                    <span className={cn("ml-1 inline-flex items-center gap-0.5 whitespace-nowrap text-caption font-medium", bt.afterRate >= bt.beforeRate ? "text-success" : "text-danger")}>
+                      {bt.afterRate >= bt.beforeRate ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}
+                      {Math.abs(bt.afterRate - bt.beforeRate).toFixed(1)} pts
+                    </span>
+                  </div>
+                </div>
                 <Stat label="Extra matches" value={`+${bt.extraMatches}`} tone="good" />
                 <Stat label="False matches" value={String(bt.falseMatches)} tone={bt.falseMatches ? "bad" : "good"} />
                 <Stat label="Precision" value={`${bt.precision}%`} tone={bt.precision >= 90 ? "good" : "bad"} />
-                <Stat label="Match rate" value={`${bt.beforeRate}% → ${bt.afterRate}%`} />
               </div>
               {risky ? (
-                <div className="mt-3 flex items-start gap-2 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
+                <div className="mt-4 flex items-start gap-2 rounded-lg border border-danger/25 bg-danger/[0.07] px-3 py-2.5 text-table text-danger" role="alert">
                   <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" /> This rule would have created {bt.falseMatches} wrong matches. Tighten the tolerances before you submit it.
                 </div>
               ) : (
-                <div className="mt-3 flex items-start gap-2 rounded-lg border border-success/30 bg-success/10 px-3 py-2 text-sm text-success">
+                <div className="mt-4 flex items-start gap-2 rounded-lg border border-success/25 bg-success/[0.07] px-3 py-2.5 text-table text-success">
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> Low false-match risk. Safe to submit for approval.
                 </div>
               )}
               <div className="mt-4 h-[220px]">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={bt.days.map((d) => ({ ...d, label: fmtDate(d.date).slice(0, 6) }))} margin={{ left: -8, right: 12 }}>
-                    <CartesianGrid vertical={false} stroke={gridStroke} strokeDasharray="3 3" />
-                    <XAxis dataKey="label" tick={axisTick} interval={4} axisLine={false} tickLine={false} />
-                    <YAxis domain={["dataMin - 1", "dataMax + 1"]} tick={axisTick} tickFormatter={(v: number) => `${v.toFixed(0)}%`} axisLine={false} tickLine={false} />
+                    <CartesianGrid {...gridProps} />
+                    <XAxis dataKey="label" interval={4} {...axisProps} />
+                    <YAxis domain={["dataMin - 1", "dataMax + 1"]} tickFormatter={(v: number) => `${v.toFixed(0)}%`} {...axisProps} />
                     <Tooltip {...tooltipStyle} formatter={(v: number, n: string) => [`${v.toFixed(1)}%`, n]} />
-                    <Legend iconSize={8} formatter={(v: string) => <span className="text-xs text-muted-foreground">{v}</span>} />
-                    <Line type="monotone" dataKey="before" name="Without rule" stroke="hsl(var(--muted-foreground))" strokeDasharray="4 4" dot={false} />
-                    <Line type="monotone" dataKey="after" name="With rule" stroke="hsl(var(--primary))" strokeWidth={2} dot={false} />
+                    <Legend {...legendProps} />
+                    <Line type="monotone" dataKey="before" name="Without rule" stroke={CHART.neutral} strokeDasharray="4 4" dot={false} />
+                    <Line type="monotone" dataKey="after" name="With rule" stroke={CHART.accent} strokeWidth={2} dot={false} />
                   </LineChart>
                 </ResponsiveContainer>
               </div>
-              <p className="mt-1 text-[11px] text-muted-foreground">Last run {fmtDateTime(bt.ranAt)}</p>
+              <p className="mt-1 text-caption text-subtle">Last run {fmtDateTime(bt.ranAt)}</p>
             </>
           ) : (
             <EmptyState icon={FlaskConical} title="Not tested yet">Run the backtest to see extra matches, false matches and the before/after match rate.</EmptyState>
@@ -357,23 +371,32 @@ function RuleEditor({
         <CardHeader>
           <CardTitle className="flex items-center gap-2"><History className="h-4 w-4" /> Version history</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-2">
-          {[...rule.versions].reverse().map((v) => (
-            <div key={v.version} className="flex flex-wrap items-start gap-3 rounded-lg border p-3 text-sm">
-              <Avatar userId={v.createdBy} size={26} />
-              <div className="min-w-0 flex-1">
-                <p className="font-medium">
-                  v{v.version}
-                  {rule.liveVersion === v.version ? <Badge variant="success" className="ml-2">Live</Badge> : null}
-                  {v.version === rule.currentVersion && rule.liveVersion !== v.version ? <Badge variant="secondary" className="ml-2">{STATE_BADGE[rule.state].label}</Badge> : null}
-                  <span className="ml-2 font-normal text-muted-foreground">{userName(v.createdBy)} · {fmtDateTime(v.createdAt)}</span>
-                </p>
-                <p className="text-xs text-muted-foreground">{v.conditions.map(describeCondition).join(" · ")} · {v.process === "ALL" ? "All processes" : PROCESS_MAP[v.process].short}</p>
-                {v.note ? <p className="mt-0.5 text-xs italic">“{v.note}”</p> : null}
-              </div>
-              {v.backtest ? <span className="text-xs text-muted-foreground num">+{v.backtest.extraMatches} / {v.backtest.falseMatches} false</span> : null}
-            </div>
-          ))}
+        <CardContent>
+          <ol className="relative ml-3 border-l">
+            {[...rule.versions].reverse().map((v) => {
+              const isLive = rule.liveVersion === v.version;
+              return (
+                <li key={v.version} className="relative pb-5 pl-7 last:pb-0">
+                  <span className={cn("absolute -left-[7px] top-1.5 h-3.5 w-3.5 rounded-full border-2 border-card", isLive ? "bg-success" : v.version === rule.currentVersion ? "bg-primary" : "bg-border-strong")} aria-hidden />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-table font-semibold">v{v.version}</span>
+                    {isLive ? <Badge variant="success">Live</Badge> : null}
+                    {v.version === rule.currentVersion && !isLive ? <Badge variant="secondary">{STATE_BADGE[rule.state].label}</Badge> : null}
+                    <span className="flex items-center gap-1.5 text-caption text-muted-foreground">
+                      <Avatar userId={v.createdBy} size={18} /> {userName(v.createdBy)} · <span className="num">{fmtDateTime(v.createdAt)}</span>
+                    </span>
+                    {v.backtest ? (
+                      <span className="ml-auto text-caption text-muted-foreground num">
+                        +{v.backtest.extraMatches} matches · <span className={v.backtest.falseMatches > 10 ? "text-danger" : undefined}>{v.backtest.falseMatches} false</span>
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="mt-1 text-table">{v.conditions.map(describeCondition).join(" · ")} <span className="text-muted-foreground">· {v.process === "ALL" ? "All processes" : PROCESS_MAP[v.process].short}</span></p>
+                  {v.note ? <p className="mt-1 border-l-2 border-border-strong pl-2.5 text-caption text-muted-foreground">“{v.note}”</p> : null}
+                </li>
+              );
+            })}
+          </ol>
         </CardContent>
       </Card>
 
@@ -408,9 +431,9 @@ function RuleEditor({
 
 function Stat({ label, value, tone }: { label: string; value: string; tone?: "good" | "bad" }) {
   return (
-    <div className="rounded-lg border p-3">
-      <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className={cn("mt-1 text-lg font-semibold num", tone === "good" && "text-success", tone === "bad" && "text-danger")}>{value}</p>
+    <div className="rounded-lg bg-muted/50 p-4">
+      <p className="text-caption font-medium text-muted-foreground">{label}</p>
+      <p className={cn("mt-1.5 text-[20px] font-semibold leading-7 num", tone === "good" && "text-success", tone === "bad" && "text-danger")}>{value}</p>
     </div>
   );
 }

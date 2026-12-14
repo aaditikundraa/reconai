@@ -26,13 +26,13 @@ export function Avatar({ userId, size = 32, className }: { userId?: string; size
     <span
       className={cn(
         "inline-flex shrink-0 select-none items-center justify-center rounded-full font-semibold text-white ring-2 ring-background dark:text-slate-950",
-        persona ? persona.bg : cn("bg-gradient-to-br", u?.color ?? "from-slate-400 to-slate-500"),
+        persona ? persona.bg : u ? "bg-slate-500 dark:bg-slate-400" : "bg-muted text-muted-foreground ring-1 ring-border dark:text-muted-foreground",
         className,
       )}
       style={{ width: size, height: size, fontSize: Math.max(9, size * 0.38) }}
       aria-hidden
     >
-      {u?.initials ?? "?"}
+      {u?.initials ?? "AI"}
     </span>
   );
 }

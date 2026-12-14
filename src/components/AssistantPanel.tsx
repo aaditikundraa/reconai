@@ -20,11 +20,13 @@ interface Msg {
 /** Renders the assistant's lightweight markdown: lines, "- " bullets, **bold**, record ids and {{page:/x|Label}} links. */
 function Rich({ text, onRef, onPage }: { text: string; onRef: (id: string) => void; onPage: (to: string) => void }) {
   const inline = (s: string, key: string) => {
-    const parts = s.split(/(\*\*[^*]+\*\*|\{\{page:[^}|]+\|[^}]+\}\}|\bEXC-\d{4}\b|\bM-[A-Z]{2}-\d{4}\b|\bAPR-\d{4}\b)/g);
+    const parts = s.split(/(\*\*[^*]+\*\*|\{\{page:[^}|]+\|[^}]+\}\}|\bEXC-\d{4}\b|\bM-[A-Z]{2}-\d{4}\b|\bAPR-\d{4}\b|\bRUN-\d{4}\b|₹[\d,]+(?:\.\d+)?(?: ?(?:L|Cr)\b)?)/g);
     return parts.map((p, i) => {
       const k = `${key}-${i}`;
       if (!p) return null;
-      if (p.startsWith("**") && p.endsWith("**")) return <strong key={k}>{p.slice(2, -2)}</strong>;
+      if (p.startsWith("**") && p.endsWith("**")) return <strong key={k} className="font-semibold">{inline(p.slice(2, -2), k)}</strong>;
+      if (p.startsWith("₹")) return <span key={k} className="whitespace-nowrap font-medium num">{p}</span>;
+      if (/^RUN-\d{4}$/.test(p)) return <button key={k} onClick={() => onPage("/runs")} className="id-chip text-primary hover:bg-primary/10">{p}</button>;
       const page = p.match(/^\{\{page:([^}|]+)\|([^}]+)\}\}$/);
       if (page)
         return (
@@ -34,7 +36,7 @@ function Rich({ text, onRef, onPage }: { text: string; onRef: (id: string) => vo
         );
       if (/^(EXC-\d{4}|M-[A-Z]{2}-\d{4}|APR-\d{4})$/.test(p))
         return (
-          <button key={k} onClick={() => onRef(p)} className="rounded bg-primary/10 px-1 font-mono text-[12px] text-primary hover:bg-primary/20">
+          <button key={k} onClick={() => onRef(p)} className="id-chip text-primary hover:bg-primary/10" aria-label={`Open ${p}`}>
             {p}
           </button>
         );
@@ -56,7 +58,7 @@ function Rich({ text, onRef, onPage }: { text: string; onRef: (id: string) => vo
     }
   });
   flush();
-  return <div className="text-sm leading-relaxed">{out}</div>;
+  return <div className="text-body">{out}</div>;
 }
 
 let pendingQuestion: string | null = null;
@@ -140,8 +142,8 @@ export function AssistantPanel() {
               <Sparkles className="h-4 w-4" />
             </span>
             Ask ReconAI
-            <Badge variant={useClaude ? "success" : "secondary"} className="ml-1">
-              {useClaude ? <><Cpu className="h-3 w-3" /> Claude</> : "Rule-based"}
+            <Badge variant={useClaude && apiKey ? "info" : "secondary"} className="ml-1" title={useClaude && apiKey ? "Answers come from Claude, grounded in today's data" : "Deterministic answers from built-in rules — no API key needed"}>
+              {useClaude && apiKey ? <><Cpu className="h-3 w-3" /> Claude</> : "Rule-based"}
             </Badge>
           </span>
         }
@@ -150,21 +152,22 @@ export function AssistantPanel() {
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4 scroll-thin" data-tour="assistant-messages">
             {msgs.length === 0 ? (
-              <div className="rounded-xl border bg-secondary/40 p-4">
-                <p className="text-sm font-medium">Try asking</p>
+              <div className="rounded-xl border bg-muted/40 p-4">
+                <p className="text-section">What do you want to know?</p>
+                <p className="mt-0.5 text-caption text-muted-foreground">Pick a question or type your own.</p>
                 <div className="mt-3 flex flex-wrap gap-2" data-tour="assistant-chips">
                   {SUGGESTED_QUESTIONS.map((s, i) => (
                     <button
                       key={s}
                       data-tour={i === 0 ? "assistant-chip-0" : undefined}
                       onClick={() => ask(s)}
-                      className="rounded-full border bg-background px-3 py-1.5 text-left text-xs transition hover:border-primary hover:text-primary"
+                      className="rounded-full border border-border-strong bg-card px-3 py-1.5 text-left text-caption font-medium transition-colors hover:border-primary/50 hover:bg-primary/[0.05] hover:text-primary"
                     >
                       {s}
                     </button>
                   ))}
                 </div>
-                {!hasRun ? <p className="mt-3 text-xs text-warning">Tip: run a reconciliation first so there's data to talk about.</p> : null}
+                {!hasRun ? <p className="mt-3 text-caption text-warning">Tip: run a reconciliation first so there's data to talk about.</p> : null}
               </div>
             ) : null}
             {msgs.map((m, i) => (
@@ -176,9 +179,14 @@ export function AssistantPanel() {
                     <Bot className="h-4 w-4" />
                   </span>
                 )}
-                <div className={cn("max-w-[85%] rounded-2xl px-3.5 py-2", m.role === "user" ? "bg-primary text-primary-foreground" : "border bg-card")}>
-                  {m.role === "user" ? <p className="text-sm">{m.content}</p> : <Rich text={m.content} onRef={onRef} onPage={onPage} />}
-                  {m.via === "fallback" ? <p className="mt-1 text-[10px] text-warning">Claude was unreachable, so this answer is rule-based.</p> : null}
+                <div className={cn("max-w-[88%] rounded-xl px-4 py-2.5", m.role === "user" ? "rounded-tr-sm bg-primary text-primary-foreground" : "rounded-tl-sm border bg-card")}>
+                  {m.role === "user" ? <p className="text-body">{m.content}</p> : <Rich text={m.content} onRef={onRef} onPage={onPage} />}
+                  {m.role === "assistant" ? (
+                    <p className="mt-2 flex items-center gap-1 border-t pt-1.5 text-micro text-subtle">
+                      {m.via === "claude" ? <><Cpu className="h-3 w-3" /> Claude · from live data</> : <><Sparkles className="h-3 w-3" /> Rule-based · from live data</>}
+                    </p>
+                  ) : null}
+                  {m.via === "fallback" ? <p className="mt-1 text-micro text-warning">Claude was unreachable, so this answer is rule-based.</p> : null}
                 </div>
               </div>
             ))}
@@ -199,7 +207,7 @@ export function AssistantPanel() {
           {msgs.length ? (
             <div className="flex gap-1.5 overflow-x-auto border-t px-5 py-2 scroll-thin">
               {SUGGESTED_QUESTIONS.map((s) => (
-                <button key={s} onClick={() => ask(s)} disabled={busy} className="shrink-0 rounded-full border px-2.5 py-1 text-[11px] text-muted-foreground hover:border-primary hover:text-primary">
+                <button key={s} onClick={() => ask(s)} disabled={busy} className="shrink-0 rounded-full border px-2.5 py-1 text-caption text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary">
                   {s}
                 </button>
               ))}
@@ -229,7 +237,7 @@ export function AssistantPanel() {
               rows={1}
               placeholder="Ask about breaks, SLA, workload, suspense…"
               aria-label="Ask a question"
-              className="max-h-32 min-h-[38px] flex-1 resize-none rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="max-h-32 min-h-[40px] flex-1 resize-none rounded-md border border-input bg-background px-3 py-2.5 text-body outline-none transition-shadow placeholder:text-subtle focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring/30"
             />
             <Button type="submit" size="icon" disabled={!q.trim() || busy} aria-label="Send">
               <ArrowUp />

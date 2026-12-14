@@ -32,6 +32,8 @@ describe("assistant — Phase 2 questions", () => {
     const a = ask("What is escalated to me?");
     expect(a).toMatch(/escalated to you/);
     expect(a).toMatch(/EXC-\d+/);
+    // lakh/crore suffixes keep their capital letter ("₹5.7 L", never "₹5.7 l")
+    expect(a).not.toMatch(/₹[\d.,]+ [lc]\b/);
   });
 
   it("answers which files are late today", () => {
