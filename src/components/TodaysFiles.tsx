@@ -36,31 +36,31 @@ export function TodaysFiles({ className }: { className?: string }) {
         </Badge>
       </CardHeader>
       <CardContent className="overflow-x-auto p-0 pb-2">
-        <table className="w-full text-sm">
-          <thead className="text-left text-xs text-muted-foreground">
+        <table className="data-table">
+          <thead>
             <tr>
-              <th className="px-4 py-2 font-medium">File</th>
-              <th className="px-3 py-2 font-medium">Process</th>
-              <th className="px-3 py-2 text-right font-medium">Expected</th>
-              <th className="px-3 py-2 text-right font-medium">Arrived</th>
-              <th className="px-3 py-2 text-right font-medium">Rows</th>
-              <th className="px-4 py-2 font-medium">Status</th>
+              <th>File</th>
+              <th>Process</th>
+              <th className="text-right">Expected</th>
+              <th className="text-right">Arrived</th>
+              <th className="text-right">Rows</th>
+              <th>Status</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => {
               const exc = exceptions.find((e) => e.txnId === r.id && e.status !== "resolved" && e.status !== "written_off");
               return (
-                <tr key={r.id} className={cn("border-t", r.status === "Missing" && "bg-danger/[0.04]")} data-tour={r.status === "Format changed" ? "file-format-changed" : undefined}>
-                  <td className="px-4 py-2">
+                <tr key={r.id} className={cn(r.status === "Missing" && "bg-danger/[0.04]")} data-tour={r.status === "Format changed" ? "file-format-changed" : undefined}>
+                  <td>
                     <p className="font-medium">{r.name}</p>
                     <p className="text-[11px] text-muted-foreground">{r.loaded?.name ?? r.note}</p>
                   </td>
-                  <td className="px-3 py-2 text-xs text-muted-foreground">{r.processLabel}</td>
-                  <td className="px-3 py-2 text-right num">{hm(r.expected)}</td>
-                  <td className={cn("px-3 py-2 text-right num", r.arrival === null && "text-muted-foreground")}>{r.arrival === null ? "—" : hm(r.arrival)}</td>
-                  <td className="px-3 py-2 text-right num">{r.rows ?? "—"}</td>
-                  <td className="px-4 py-2">
+                  <td className="text-xs text-muted-foreground">{r.processLabel}</td>
+                  <td className="text-right num">{hm(r.expected)}</td>
+                  <td className={cn("text-right num", r.arrival === null && "text-muted-foreground")}>{r.arrival === null ? "—" : hm(r.arrival)}</td>
+                  <td className="text-right num">{r.rows ?? "—"}</td>
+                  <td>
                     <Badge variant={TONE[r.status]}>{r.status === "Format changed" ? "Format changed — auto-mapped" : r.status}</Badge>
                     {exc ? (
                       <Link to={`/exceptions?open=${exc.id}`} className="ml-2 text-xs text-primary hover:underline">

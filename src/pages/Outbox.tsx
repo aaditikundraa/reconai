@@ -100,8 +100,8 @@ export default function Outbox() {
                 <p>{mail.intro}</p>
                 {mail.table.rows.length ? (
                   <div className="overflow-x-auto rounded-lg border">
-                    <table className="w-full text-[13px]">
-                      <thead className="bg-secondary/60 text-left text-xs text-muted-foreground">
+                    <table className="data-table">
+                      <thead>
                         <tr>{mail.table.head.map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr>
                       </thead>
                       <tbody>

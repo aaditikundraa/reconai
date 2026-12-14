@@ -58,18 +58,18 @@ export default function Runs() {
 
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-secondary/60 text-left text-xs text-muted-foreground">
+          <table className="data-table">
+            <thead>
               <tr>
-                <th className="px-3 py-2.5 font-medium">Run</th>
-                <th className="px-3 py-2.5 font-medium">Ran at</th>
-                <th className="px-3 py-2.5 font-medium">Ran by</th>
-                <th className="px-3 py-2.5 text-right font-medium">Records</th>
-                <th className="px-3 py-2.5 text-right font-medium">Matched</th>
-                <th className="px-3 py-2.5 text-right font-medium">Exceptions</th>
-                <th className="px-3 py-2.5 text-right font-medium">Auto-match %</th>
-                <th className="px-3 py-2.5 font-medium">Status</th>
-                <th className="px-3 py-2.5 text-right font-medium">Actions</th>
+                <th>Run</th>
+                <th>Ran at</th>
+                <th>Ran by</th>
+                <th className="text-right">Records</th>
+                <th className="text-right">Matched</th>
+                <th className="text-right">Exceptions</th>
+                <th className="text-right">Auto-match %</th>
+                <th>Status</th>
+                <th className="text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -77,22 +77,22 @@ export default function Runs() {
                 const chk = canProposeRollback(r, me);
                 return (
                   <React.Fragment key={r.id}>
-                    <tr className={cn("border-t", r.status === "rolled_back" && "bg-danger/[0.03]")} data-tour={r.status === "active" ? "active-run" : undefined}>
-                      <td className="px-3 py-2.5">
+                    <tr className={cn(r.status === "rolled_back" && "bg-danger/[0.03]")} data-tour={r.status === "active" ? "active-run" : undefined}>
+                      <td>
                         <span className="font-mono text-xs font-medium">{r.id}</span>
                         <p className="text-[11px] text-muted-foreground">Business date {fmtDate(r.businessDate)}{r.rerunOf ? ` · re-run of ${r.rerunOf}` : ""}</p>
                       </td>
-                      <td className="whitespace-nowrap px-3 py-2.5 text-xs">{fmtDateTime(r.ranAt)}</td>
-                      <td className="px-3 py-2.5">
+                      <td className="whitespace-nowrap text-xs">{fmtDateTime(r.ranAt)}</td>
+                      <td>
                         <span className="flex items-center gap-1.5 text-xs">
                           <Avatar userId={r.by} size={22} /> <span className="whitespace-nowrap">{userName(r.by)}</span>
                         </span>
                       </td>
-                      <td className="px-3 py-2.5 text-right num">{r.stats.totalRecords.toLocaleString("en-IN")}</td>
-                      <td className="px-3 py-2.5 text-right num">{r.stats.matched.toLocaleString("en-IN")}</td>
-                      <td className="px-3 py-2.5 text-right num">{r.stats.exceptions}</td>
-                      <td className="px-3 py-2.5 text-right font-medium num">{pct(r.stats.autoRate)}</td>
-                      <td className="whitespace-nowrap px-3 py-2.5">
+                      <td className="text-right num">{r.stats.totalRecords.toLocaleString("en-IN")}</td>
+                      <td className="text-right num">{r.stats.matched.toLocaleString("en-IN")}</td>
+                      <td className="text-right num">{r.stats.exceptions}</td>
+                      <td className="text-right font-medium num">{pct(r.stats.autoRate)}</td>
+                      <td className="whitespace-nowrap">
                         <Badge variant={STATUS[r.status].v}>{STATUS[r.status].label}</Badge>
                         {r.dayClosed ? (
                           <Tip content="Business day closed — read-only">
@@ -100,7 +100,7 @@ export default function Runs() {
                           </Tip>
                         ) : null}
                       </td>
-                      <td className="px-3 py-2.5 text-right">
+                      <td className="text-right">
                         <div className="flex justify-end gap-1.5">
                           {r.status === "rolled_back" && !r.dayClosed ? (
                             <Tip content={canRun ? "Run reconciliation again on the same files" : "Analysts and managers run reconciliations"}>

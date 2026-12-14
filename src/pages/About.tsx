@@ -140,19 +140,19 @@ export default function About() {
         <h2 className="mt-10 text-lg font-semibold">Feature → finding mapping</h2>
         <Card className="mt-3 overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-secondary/60 text-left text-xs text-muted-foreground">
+            <table className="data-table">
+              <thead>
                 <tr>
-                  <th className="px-4 py-2 font-medium">Feature</th>
-                  <th className="px-4 py-2 font-medium">Findings</th>
-                  <th className="px-4 py-2 font-medium">Persona need</th>
-                  <th className="px-4 py-2 font-medium">How it addresses them</th>
+                  <th>Feature</th>
+                  <th>Findings</th>
+                  <th>Persona need</th>
+                  <th>How it addresses them</th>
                 </tr>
               </thead>
               <tbody>
                 {MAPPING.map((m) => (
                   <tr key={m.feature} className="border-t align-top">
-                    <td className="whitespace-nowrap px-4 py-2.5 font-medium">
+                    <td className="whitespace-nowrap font-medium">
                       {user && m.link ? (
                         <Link to={m.link} className="inline-flex items-center gap-1 text-primary hover:underline">
                           {m.feature} <ArrowRight className="h-3 w-3" />
@@ -166,9 +166,9 @@ export default function About() {
                       )}
                       {m.phase2 ? <span className="ml-1.5 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">Phase 2</span> : null}
                     </td>
-                    <td className="px-4 py-2.5 font-mono text-xs">{m.findings}</td>
-                    <td className="min-w-[180px] px-4 py-2.5">{m.need}</td>
-                    <td className="px-4 py-2.5 text-muted-foreground">{m.how}</td>
+                    <td className="font-mono text-xs">{m.findings}</td>
+                    <td className="min-w-[180px]">{m.need}</td>
+                    <td className="text-muted-foreground">{m.how}</td>
                   </tr>
                 ))}
               </tbody>

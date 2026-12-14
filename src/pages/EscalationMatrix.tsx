@@ -63,34 +63,34 @@ export default function EscalationMatrix() {
           <CardDescription>A level applies when the exception is at least that old <b>or</b> at least that amount. Process-specific rows override “All processes” at the same level.</CardDescription>
         </CardHeader>
         <CardContent className="overflow-x-auto p-0">
-          <table className="w-full text-sm">
-            <thead className="bg-secondary/60 text-left text-xs text-muted-foreground">
+          <table className="data-table">
+            <thead>
               <tr>
-                <th className="px-3 py-2 font-medium">Level</th>
-                <th className="px-3 py-2 font-medium">Role / person</th>
-                <th className="px-3 py-2 font-medium">Trigger by age (days ≥)</th>
-                <th className="px-3 py-2 font-medium">Trigger by amount (₹ ≥)</th>
-                <th className="px-3 py-2 font-medium">Process</th>
-                <th className="px-3 py-2" />
+                <th>Level</th>
+                <th>Role / person</th>
+                <th>Trigger by age (days ≥)</th>
+                <th>Trigger by amount (₹ ≥)</th>
+                <th>Process</th>
+                <th />
               </tr>
             </thead>
             <tbody>
               {draft.map((r, i) => (
                 <tr key={i} className="border-t" data-tour={i === 1 ? "esc-row-l2" : undefined}>
-                  <td className="px-3 py-2">
+                  <td>
                     <NativeSelect value={r.level} disabled={!canEdit} onChange={(e) => update(i, { level: Number(e.target.value) as EscLevel })} aria-label="Level" className="w-20">
                       {[1, 2, 3].map((l) => <option key={l} value={l}>L{l}</option>)}
                     </NativeSelect>
                   </td>
-                  <td className="px-3 py-2">
+                  <td>
                     <NativeSelect value={r.userId} disabled={!canEdit} onChange={(e) => update(i, { userId: e.target.value })} aria-label="Person">
                       {USERS.filter((u) => u.canLogin).map((u) => <option key={u.id} value={u.id}>{u.name} — {u.title}</option>)}
                     </NativeSelect>
                   </td>
-                  <td className="px-3 py-2">
+                  <td>
                     <Input type="number" min={0} className="w-24" disabled={!canEdit} value={r.ageDays} onChange={(e) => update(i, { ageDays: Math.max(0, Math.round(Number(e.target.value))) })} aria-label="Age trigger in days" />
                   </td>
-                  <td className="px-3 py-2">
+                  <td>
                     <Input
                       type="number"
                       min={0}
@@ -104,13 +104,13 @@ export default function EscalationMatrix() {
                     />
                     {r.amount ? <p className="mt-0.5 text-[11px] text-muted-foreground">{inrShort(r.amount)}</p> : null}
                   </td>
-                  <td className="px-3 py-2">
+                  <td>
                     <NativeSelect value={r.process} disabled={!canEdit} onChange={(e) => update(i, { process: e.target.value as ProcessCode | "ALL" })} aria-label="Process">
                       <option value="ALL">All processes</option>
                       {PROCESSES.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
                     </NativeSelect>
                   </td>
-                  <td className="px-3 py-2 text-right">
+                  <td className="text-right">
                     <Button size="icon" variant="ghost" aria-label="Remove row" disabled={!canEdit || draft.length <= 3} onClick={() => setDraft(draft.filter((_, j) => j !== i))}>
                       <Trash2 />
                     </Button>

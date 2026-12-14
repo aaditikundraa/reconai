@@ -13,13 +13,11 @@ import { fmtDate, inr, inrShort } from "@/lib/format";
 import { downloadText, cn } from "@/lib/utils";
 import { useApp } from "@/store/useApp";
 import { useMe } from "@/store/hooks";
-import { BreakBadge, Kpi, PageHeader, SlaBadge } from "@/components/shared";
+import { Amount, BreakBadge, Kpi, PageHeader, SectionCard, SlaBadge } from "@/components/shared";
 import { QuickStart } from "@/components/QuickStart";
-import { axisTick, gridStroke, tooltipStyle } from "@/components/charts";
+import { CHART, axisProps, gridProps, inrTick, tooltipStyle } from "@/components/charts";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/misc";
 
 export default function Finance() {
   const me = useMe();
@@ -76,60 +74,62 @@ export default function Finance() {
         </Button>
       </PageHeader>
 
-      <Card className="mb-5 overflow-hidden" data-tour="close-meter">
-        <div className="grid gap-0 lg:grid-cols-[1.1fr_1fr]">
-          <div className="p-5">
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <CalendarCheck2 className="h-4 w-4" /> Close readiness
+      <SectionCard className="mb-6" data-tour="close-meter" flush>
+        <div className="grid gap-0 lg:grid-cols-[260px_minmax(0,1.2fr)_minmax(0,1fr)]">
+          <div className="flex flex-col items-center justify-center gap-3 p-6">
+            <RadialGauge pct={readiness.pct} tone={readiness.pct >= 85 ? "success" : readiness.pct >= 60 ? "warning" : "danger"} />
+            <div className="text-center">
+              <p className="text-section">Day {readiness.day} of {readiness.target}</p>
+              <p className="text-caption text-muted-foreground">month-end close target</p>
             </div>
-            <p className="mt-1 text-xl font-semibold tracking-tight">
-              Month-end close: Day {readiness.day} of {readiness.target} target,{" "}
-              <span className={readiness.blockers.length ? "text-danger" : "text-success"}>
-                {readiness.blockers.length} blocker{readiness.blockers.length === 1 ? "" : "s"}
-              </span>
-            </p>
-            <div className="mt-4 flex items-center gap-3">
-              <Progress value={readiness.pct} className="h-3" barClass={readiness.pct >= 85 ? "bg-success" : readiness.pct >= 60 ? "bg-warning" : "bg-danger"} />
-              <span className="w-12 text-right text-lg font-semibold num">{readiness.pct}%</span>
-            </div>
-            <div className="mt-2 flex justify-between text-[11px] text-muted-foreground">
+            <div className="flex gap-1" aria-hidden>
               {Array.from({ length: readiness.target }, (_, i) => (
-                <span key={i} className={cn(i + 1 === readiness.day && "font-semibold text-primary")}>
-                  Day {i + 1}
-                </span>
+                <span key={i} className={cn("h-1.5 w-6 rounded-full", i + 1 < readiness.day ? "bg-primary/40" : i + 1 === readiness.day ? "bg-primary" : "bg-muted")} />
               ))}
             </div>
+          </div>
+          <div className="border-t p-6 lg:border-l lg:border-t-0">
+            <div className="flex items-center justify-between">
+              <p className="flex items-center gap-2 text-section">
+                <CalendarCheck2 className="h-4 w-4 text-muted-foreground" /> Close blockers
+              </p>
+              <Badge variant={readiness.blockers.length ? "danger" : "success"}>
+                {readiness.blockers.length} blocker{readiness.blockers.length === 1 ? "" : "s"}
+              </Badge>
+            </div>
             {readiness.blockers.length ? (
-              <div className="mt-4 space-y-1.5">
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Blockers</p>
+              <div className="mt-3 divide-y rounded-lg border">
                 {readiness.blockers.slice(0, 6).map((b) => {
                   const body = (
                     <>
-                      <span className="flex-1">{b.label}</span>
-                      <span className="font-medium num">{inr(b.amount, { decimals: false })}</span>
+                      <span className="min-w-0 flex-1 truncate">{b.label}</span>
+                      <Amount value={b.amount} className="font-medium" />
+                      <ChevronRight className="h-3.5 w-3.5 shrink-0 text-subtle" />
                     </>
                   );
-                  const cls = "flex w-full items-center justify-between rounded-md border px-2.5 py-1.5 text-left text-sm hover:bg-secondary";
+                  const cls = "flex w-full items-center gap-3 px-3 py-2 text-left text-table transition-colors hover:bg-muted/60";
                   return b.link.startsWith("/") ? (
                     <Link key={b.id} to={b.link} className={cls}>{body}</Link>
                   ) : (
                     <button key={b.id} onClick={() => openException(b.link)} className={cls}>{body}</button>
                   );
                 })}
-                {readiness.blockers.length > 6 ? <p className="text-xs text-muted-foreground">+{readiness.blockers.length - 6} more</p> : null}
               </div>
-            ) : null}
+            ) : (
+              <p className="mt-3 flex items-center gap-2 text-table text-success"><CheckCircle2 className="h-4 w-4" /> Nothing is blocking close.</p>
+            )}
+            {readiness.blockers.length > 6 ? <p className="mt-2 text-caption text-muted-foreground">+{readiness.blockers.length - 6} more</p> : null}
           </div>
-          <div className="border-t bg-secondary/30 p-5 lg:border-l lg:border-t-0">
-            <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Close checklist</p>
-            <ul className="space-y-2">
+          <div className="border-t bg-muted/30 p-6 lg:border-l lg:border-t-0">
+            <p className="text-section">Close checklist</p>
+            <ul className="mt-3 space-y-1">
               {readiness.checks.map((c) => (
                 <li key={c.id}>
-                  <Link to={c.link} className="flex items-start gap-2 rounded-md p-1 text-sm hover:bg-background">
+                  <Link to={c.link} className="flex items-start gap-2.5 rounded-md p-1.5 text-table hover:bg-background">
                     {c.done ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" /> : <CircleDashed className="mt-0.5 h-4 w-4 shrink-0 text-warning" />}
                     <span className="flex-1">
                       {c.label}
-                      <span className="block text-xs text-muted-foreground">{c.detail}</span>
+                      <span className="block text-caption text-muted-foreground">{c.detail}</span>
                     </span>
                   </Link>
                 </li>
@@ -137,9 +137,9 @@ export default function Finance() {
             </ul>
           </div>
         </div>
-      </Card>
+      </SectionCard>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi label="Unreconciled balance" value={inrShort(total)} sub={`${open.length} open items across ${balances.length} GLs`} icon={Landmark} tone="warn" />
         <Kpi
           label="NEFT suspense (2190)"
@@ -161,23 +161,18 @@ export default function Finance() {
         <Kpi label="Awaiting your sign-off" value={finPending.length} sub={<Link to="/approvals" className="text-primary hover:underline">Write-offs above ₹1 L →</Link>} icon={Inbox} tone={finPending.length ? "warn" : "good"} />
       </div>
 
-      <div className="mt-5 grid gap-5 xl:grid-cols-[1.4fr_1fr]">
-        <Card data-tour="gl-table">
-          <CardHeader>
-            <CardTitle>Unreconciled balance by GL account</CardTitle>
-            <CardDescription>Click a row to see the items behind it.</CardDescription>
-          </CardHeader>
-          <CardContent className="px-0 pb-2">
+      <div className="mt-6 grid gap-6">
+        <SectionCard data-tour="gl-table" title="Unreconciled balance by GL account" description="Click a row to drill into the items behind it." flush>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="text-left text-xs text-muted-foreground">
-                  <tr className="border-b">
-                    <th className="px-4 py-2 font-medium">GL account</th>
-                    <th className="px-3 py-2 text-right font-medium">Balance</th>
-                    <th className="px-3 py-2 text-right font-medium">Items</th>
-                    <th className="px-3 py-2 text-right font-medium">Oldest</th>
-                    <th className="px-3 py-2 font-medium">Main cause</th>
-                    <th className="px-4 py-2 font-medium">Status</th>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>GL account</th>
+                    <th className="text-right">Balance</th>
+                    <th className="text-right">Items</th>
+                    <th className="text-right">Oldest</th>
+                    <th>Main cause</th>
+                    <th>Status</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -186,37 +181,39 @@ export default function Finance() {
                     return (
                       <React.Fragment key={g.gl}>
                         <tr
-                          className={cn("cursor-pointer border-b transition hover:bg-secondary/60", isOpen && "bg-secondary/60", g.gl === SUSPENSE_GL && "font-medium")}
+                          className={cn("cursor-pointer", g.gl === SUSPENSE_GL && "font-medium")}
+                          data-selected={isOpen || undefined}
+                          aria-expanded={isOpen}
                           onClick={() => setOpenGl(isOpen ? null : g.gl)}
                           data-tour={g.gl === SUSPENSE_GL ? "gl-2190" : undefined}
                         >
-                          <td className="px-4 py-2.5">
+                          <td>
                             <span className="flex items-center gap-1.5">
-                              {isOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-                              <span className="font-mono text-xs text-muted-foreground">{g.gl}</span> <span className="whitespace-nowrap">{GL_ACCOUNTS[g.gl] ?? g.gl}</span>
+                              {isOpen ? <ChevronDown className="h-3.5 w-3.5 text-subtle" /> : <ChevronRight className="h-3.5 w-3.5 text-subtle" />}
+                              <span className="id-chip">{g.gl}</span> <span className="whitespace-nowrap">{GL_ACCOUNTS[g.gl] ?? g.gl}</span>
                             </span>
                           </td>
-                          <td className="whitespace-nowrap px-3 py-2.5 text-right num">{inr(g.amount, { decimals: false })}</td>
-                          <td className="px-3 py-2.5 text-right num">{g.count}</td>
-                          <td className={cn("px-3 py-2.5 text-right num", g.oldest > 3 && "text-danger")}>{g.oldest}d</td>
-                          <td className="px-3 py-2.5 text-xs">
-                            {g.cause} <span className="text-muted-foreground">({g.causeDetail})</span>
+                          <td className="whitespace-nowrap text-right"><Amount value={g.amount} /></td>
+                          <td className="text-right num">{g.count}</td>
+                          <td className={cn("text-right num", g.oldest > 3 && "text-danger")}>{g.oldest}d</td>
+                          <td className="whitespace-nowrap">
+                            {g.cause} <span className="text-caption text-muted-foreground">· {g.causeDetail}</span>
                           </td>
-                          <td className="px-4 py-2.5 text-xs text-muted-foreground">{g.status}</td>
+                          <td className="text-muted-foreground">{g.status}</td>
                         </tr>
                         {isOpen ? (
-                          <tr className="border-b bg-secondary/30">
+                          <tr className="bg-muted/40 hover:bg-muted/40">
                             <td colSpan={6} className="px-4 py-2">
                               <div className="space-y-1">
                                 {g.items.map((e) => (
                                   <button key={e.id} onClick={() => openException(e.id)} className="flex w-full flex-wrap items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-background">
-                                    <span className="font-mono">{e.id}</span>
+                                    <span className="id-chip">{e.id}</span>
                                     <BreakBadge type={e.rootCause.type} />
                                     <span className="text-muted-foreground">{PROCESS_MAP[e.process].short}</span>
                                     <SlaBadge sla={slaOf(e.ageDays)} age={e.ageDays} />
                                     <span className="text-muted-foreground">{userName(e.assignee)}</span>
                                     {e.status === "proposed" ? <Badge variant="warning">fix proposed</Badge> : null}
-                                    <span className="ml-auto font-medium num">{inr(e.amount)}</span>
+                                    <Amount value={e.amount} className="ml-auto font-medium" />
                                   </button>
                                 ))}
                                 <Link to={`/exceptions?gl=${g.gl}`} className="inline-block px-2 pt-1 text-xs text-primary hover:underline">
@@ -232,56 +229,55 @@ export default function Finance() {
                 </tbody>
                 <tfoot>
                   <tr className="font-semibold">
-                    <td className="px-4 py-2.5">Total</td>
-                    <td className="px-3 py-2.5 text-right num">{inr(total, { decimals: false })}</td>
-                    <td className="px-3 py-2.5 text-right num">{open.length}</td>
+                    <td>Total</td>
+                    <td className="text-right"><Amount value={total} /></td>
+                    <td className="text-right num">{open.length}</td>
                     <td colSpan={3} />
                   </tr>
                 </tfoot>
               </table>
             </div>
-          </CardContent>
-        </Card>
+        </SectionCard>
 
-        <div className="space-y-5">
-          <Card data-tour="suspense-trend">
-            <CardHeader>
-              <CardTitle>NEFT suspense (2190) · 30 days</CardTitle>
-              <CardDescription>Today's point is live: it drops as write-offs and matches are approved.</CardDescription>
-            </CardHeader>
-            <CardContent className="h-[220px]">
+        <div className="grid gap-6 lg:grid-cols-2">
+          <SectionCard data-tour="suspense-trend" title="NEFT suspense (2190) · 30 days" description="Today's point is live: it drops as write-offs and matches are approved.">
+            <div className="mb-3 flex items-baseline gap-3">
+              <Amount value={suspense} short className={cn("text-metric", suspense > 100000 ? "text-danger" : "text-success")} />
+              {suspDelta ? (
+                <span className={cn("inline-flex items-center gap-0.5 text-caption font-medium", suspDelta < 0 ? "text-success" : "text-danger")}>
+                  {suspDelta < 0 ? <ArrowDownRight className="h-3 w-3" /> : <ArrowUpRight className="h-3 w-3" />}
+                  <Amount value={Math.abs(suspDelta)} short /> since this morning
+                </span>
+              ) : <span className="text-caption text-muted-foreground">target under ₹1 L at close</span>}
+            </div>
+            <div className="h-[190px]">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={trend} margin={{ left: 0, right: 12 }}>
                   <defs>
                     <linearGradient id="susp" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="hsl(var(--primary))" stopOpacity={0.35} />
-                      <stop offset="100%" stopColor="hsl(var(--primary))" stopOpacity={0} />
+                      <stop offset="0%" stopColor={CHART.accent} stopOpacity={0.28} />
+                      <stop offset="100%" stopColor={CHART.accent} stopOpacity={0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid vertical={false} stroke={gridStroke} strokeDasharray="3 3" />
-                  <XAxis dataKey="date" tick={axisTick} interval={5} axisLine={false} tickLine={false} />
-                  <YAxis tickFormatter={(v: number) => inrShort(v)} tick={axisTick} axisLine={false} tickLine={false} width={60} />
+                  <CartesianGrid {...gridProps} />
+                  <XAxis dataKey="date" interval={5} {...axisProps} />
+                  <YAxis tickFormatter={inrTick} {...axisProps} width={56} />
                   <Tooltip {...tooltipStyle} formatter={(v: number) => [inr(v, { decimals: false }), "Suspense balance"]} />
-                  <ReferenceLine y={100000} stroke="hsl(var(--success))" strokeDasharray="4 4" label={{ value: "close target ₹1 L", fontSize: 10, fill: "hsl(var(--success))", position: "insideBottomRight" }} />
-                  <Area type="monotone" dataKey="value" stroke="hsl(var(--primary))" strokeWidth={2} fill="url(#susp)" />
+                  <ReferenceLine y={100000} stroke={CHART.success} strokeDasharray="4 4" label={{ value: "close target ₹1 L", fontSize: 11, fill: CHART.success, position: "insideBottomRight" }} />
+                  <Area type="monotone" dataKey="value" stroke={CHART.accent} strokeWidth={2} fill="url(#susp)" activeDot={{ r: 4 }} />
                 </AreaChart>
               </ResponsiveContainer>
-            </CardContent>
-          </Card>
+            </div>
+          </SectionCard>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>ROI of ReconAI</CardTitle>
-              <CardDescription>Calculated from today's live numbers.</CardDescription>
-            </CardHeader>
-            <CardContent>
+          <SectionCard title="ROI of ReconAI" description="Calculated from today's live numbers.">
               <div className="grid grid-cols-2 gap-3">
                 <RoiStat label="Analyst hours saved / day" value={`${r.hoursSaved} h`} sub={`${r.manualHours} h manual → ${r.aiHours} h`} />
                 <RoiStat label="Capacity freed" value={`${r.fte} FTE`} sub="redeployed to investigations" />
-                <RoiStat label="Annual saving" value={inrShort(r.annualSaving)} sub="analyst time only" />
+                <RoiStat label="Annual saving" value={<Amount value={r.annualSaving} short />} sub="analyst time only" />
                 <RoiStat label="Close duration" value={`${r.closeDaysBefore} → ${r.closeDaysAfter} days`} sub="target with ReconAI" />
               </div>
-              <details className="mt-3 text-xs text-muted-foreground">
+              <details className="mt-4 text-caption text-muted-foreground">
                 <summary className="cursor-pointer select-none hover:text-foreground">Assumptions</summary>
                 <ul className="mt-1.5 list-disc space-y-0.5 pl-4">
                   {r.assumptions.map((a) => (
@@ -289,17 +285,11 @@ export default function Finance() {
                   ))}
                 </ul>
               </details>
-            </CardContent>
-          </Card>
+          </SectionCard>
         </div>
       </div>
 
-      <Card className="mt-5">
-        <CardHeader>
-          <CardTitle>Root cause by value</CardTitle>
-          <CardDescription>What finance needs to fix upstream, not just clear.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-2.5">
+      <SectionCard className="mt-6" title="Root cause by value" description="What finance needs to fix upstream, not just clear." bodyClassName="space-y-3">
           {Object.entries(
             open.reduce<Record<string, number>>((acc, e) => {
               acc[e.rootCause.type] = (acc[e.rootCause.type] ?? 0) + e.amount;
@@ -311,27 +301,50 @@ export default function Finance() {
               const info = BREAK_INFO[t as keyof typeof BREAK_INFO];
               return (
                 <Link key={t} to={`/exceptions?type=${t}`} className="group flex items-center gap-3 text-sm">
-                  <span className="w-44 shrink-0 truncate group-hover:text-primary">{info.label}</span>
-                  <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-secondary">
-                    <div className="h-full rounded-full" style={{ width: `${(v / total) * 100}%`, background: info.color }} />
+                  <span className="w-44 shrink-0 truncate text-table group-hover:text-primary">{info.label}</span>
+                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+                    <div className="h-full rounded-full bg-primary" style={{ width: `${(v / total) * 100}%` }} />
                   </div>
-                  <span className="w-24 shrink-0 text-right num">{inrShort(v)}</span>
-                  <span className="hidden w-64 shrink-0 text-xs text-muted-foreground lg:block">{info.finance}</span>
+                  <Amount value={v} short className="w-24 shrink-0 text-right" />
+                  <span className="hidden w-64 shrink-0 text-caption text-muted-foreground lg:block">{info.finance}</span>
                 </Link>
               );
             })}
-        </CardContent>
-      </Card>
+      </SectionCard>
     </div>
   );
 }
 
-function RoiStat({ label, value, sub }: { label: string; value: string; sub: string }) {
+function RoiStat({ label, value, sub }: { label: string; value: React.ReactNode; sub: string }) {
   return (
-    <div className="rounded-lg border p-3">
-      <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="mt-1 text-lg font-semibold num">{value}</p>
-      <p className="text-[11px] text-muted-foreground">{sub}</p>
+    <div className="rounded-lg bg-muted/50 p-4">
+      <p className="text-caption font-medium text-muted-foreground">{label}</p>
+      <p className="mt-1.5 text-[20px] font-semibold leading-7 tracking-tight num">{value}</p>
+      <p className="mt-0.5 text-caption text-subtle">{sub}</p>
+    </div>
+  );
+}
+
+/** Radial close-readiness gauge (270° arc). */
+function RadialGauge({ pct, tone }: { pct: number; tone: "success" | "warning" | "danger" }) {
+  const r = 52;
+  const c = 2 * Math.PI * r;
+  const arc = c * 0.75;
+  const filled = arc * Math.min(1, Math.max(0, pct / 100));
+  return (
+    <div className="relative h-[140px] w-[140px]" role="img" aria-label={`Close readiness ${pct}%`}>
+      <svg viewBox="0 0 128 128" className="h-full w-full -rotate-[225deg]">
+        <circle cx="64" cy="64" r={r} fill="none" strokeWidth="10" strokeLinecap="round" className="stroke-muted" strokeDasharray={`${arc} ${c}`} />
+        <circle
+          cx="64" cy="64" r={r} fill="none" strokeWidth="10" strokeLinecap="round"
+          className={cn("transition-[stroke-dasharray] duration-700 motion-reduce:transition-none", tone === "success" ? "stroke-success" : tone === "warning" ? "stroke-warning" : "stroke-danger")}
+          strokeDasharray={`${filled} ${c}`}
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="text-[28px] font-semibold leading-none tracking-tight num">{pct}%</span>
+        <span className="mt-1 text-caption text-muted-foreground">ready</span>
+      </div>
     </div>
   );
 }

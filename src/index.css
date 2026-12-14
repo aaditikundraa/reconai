@@ -190,6 +190,15 @@
   .data-table tbody tr {
     @apply transition-colors;
   }
+  .data-table tfoot td {
+    @apply border-t px-3 py-2.5 font-semibold;
+  }
+  .data-table tfoot td:first-child {
+    @apply pl-5;
+  }
+  .data-table tfoot td:last-child {
+    @apply pr-5;
+  }
   .data-table tbody tr:hover td {
     background: hsl(var(--secondary) / 0.7);
   }
@@ -200,6 +209,10 @@
   .data-table td.num,
   .data-table .text-right {
     text-align: right;
+  }
+  .data-table th.text-center,
+  .data-table td.text-center {
+    text-align: center;
   }
   .sticky-first .data-table td:first-child,
   .sticky-first .data-table th:first-child {

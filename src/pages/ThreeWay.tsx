@@ -1,16 +1,15 @@
 import * as React from "react";
-import { Check, Eye, Search, Triangle, X } from "lucide-react";
+import { Check, ChevronRight, Search, Triangle, X } from "lucide-react";
 import type { ProcessCode } from "@/lib/types";
 import { THREE_WAY_INFO, THREE_WAY_ORDER, summarizeThreeWay, type ThreeWayStatus } from "@/lib/threeWay";
 import { PROCESS_MAP } from "@/lib/constants";
-import { fmtDate, inr, inrShort, pct } from "@/lib/format";
+import { fmtDate, inr, pct } from "@/lib/format";
 import { useApp } from "@/store/useApp";
 import { useThreeWay } from "@/store/hooks";
 import { cn } from "@/lib/utils";
-import { EmptyState, PageHeader, Pager, usePagination } from "@/components/shared";
+import { Amount, DataTable, EmptyState, PageHeader, Pager, SectionCard, usePagination } from "@/components/shared";
 import { QuickStart } from "@/components/QuickStart";
-import { ThreeWayStatusBadge } from "@/components/ThreeWayDrawer";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { THREE_WAY_TONE, ThreeWayStatusBadge } from "@/components/ThreeWayDrawer";
 import { Button } from "@/components/ui/button";
 import { Input, NativeSelect } from "@/components/ui/input";
 import { Tip } from "@/components/ui/misc";
@@ -19,13 +18,27 @@ const REQUIRED: ThreeWayStatus[] = ["ALL_THREE", "BANK_SWITCH_NO_GL", "SWITCH_GL
 
 function Mark({ ok }: { ok: boolean }) {
   return ok ? (
-    <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-success/15 text-success" aria-label="present">
-      <Check className="h-3.5 w-3.5" />
-    </span>
+    <Check className="mx-auto h-4 w-4 text-success" strokeWidth={2.5} aria-label="present" />
   ) : (
-    <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-danger/15 text-danger" aria-label="missing">
-      <X className="h-3.5 w-3.5" />
-    </span>
+    <X className="mx-auto h-4 w-4 text-danger" strokeWidth={2.5} aria-label="missing" />
+  );
+}
+
+function StripCard({ label, count, value, dot, active, onClick }: { label: string; count: number; value: number; dot?: string; active: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={cn("rounded-xl border bg-card p-4 text-left transition-colors hover:border-border-strong", active && "border-primary/50 bg-primary/[0.04] ring-1 ring-primary/30")}
+    >
+      <p className="flex min-h-[32px] items-start gap-2 text-caption font-medium text-muted-foreground">
+        {dot ? <span className={cn("mt-1 h-2 w-2 shrink-0 rounded-full", dot)} /> : null}
+        <span>{label}</span>
+      </p>
+      <p className="mt-2 text-[22px] font-semibold leading-7 tracking-tight num">{count}</p>
+      <Amount value={value} short className="text-caption text-muted-foreground" />
+    </button>
   );
 }
 
@@ -61,150 +74,121 @@ export default function ThreeWay() {
         why={"Keshav: “Two-way tells me bank and GL agree — not whether the switch said the money should be there at all.”"}
       />
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-3 xl:grid-cols-6" data-tour="threeway-strip">
-        <button
-          onClick={() => setStatus("")}
-          className={cn("rounded-xl border bg-card p-3 text-left shadow-[0_1px_2px_rgba(16,24,40,.04)] transition hover:border-primary/40", status === "" && "ring-2 ring-primary/40")}
-        >
-          <p className="min-h-[28px] text-[11px] font-medium uppercase leading-tight tracking-wide text-muted-foreground">All items</p>
-          <p className="mt-1 text-xl font-semibold num">{total}</p>
-          <p className="text-xs text-muted-foreground num">{inrShort(totalValue)}</p>
-        </button>
+      <div className="mb-6 grid gap-3 sm:grid-cols-3 xl:grid-cols-6" data-tour="threeway-strip">
+        <StripCard active={status === ""} onClick={() => setStatus("")} label="All items" count={total} value={totalValue} />
         {shown.map((s) => (
-          <button
-            key={s.status}
-            onClick={() => setStatus(s.status)}
-            className={cn("rounded-xl border bg-card p-3 text-left shadow-[0_1px_2px_rgba(16,24,40,.04)] transition hover:border-primary/40", status === s.status && "ring-2 ring-primary/40")}
-          >
-            <p className="flex min-h-[28px] items-start gap-1.5 text-[11px] font-medium uppercase leading-tight tracking-wide text-muted-foreground">
-              <span className="mt-0.5 h-2 w-2 shrink-0 rounded-full" style={{ background: THREE_WAY_INFO[s.status].color }} />
-              <span>{THREE_WAY_INFO[s.status].label}</span>
-            </p>
-            <p className="mt-1 text-xl font-semibold num">{s.count}</p>
-            <p className="text-xs text-muted-foreground num">{inrShort(s.value)}</p>
-          </button>
+          <StripCard key={s.status} active={status === s.status} onClick={() => setStatus(s.status)} label={THREE_WAY_INFO[s.status].label} count={s.count} value={s.value} dot={THREE_WAY_TONE[s.status].dot} />
         ))}
       </div>
 
-      <Card className="mb-4">
-        <CardHeader className="pb-2">
-          <CardTitle className="flex items-center gap-2 text-base">
-            <Triangle className="h-4 w-4 text-primary" /> Where every rupee sits
-          </CardTitle>
-          <CardDescription>
-            {pct(total ? (summary[0].count / total) * 100 : 0)} of items agree in all three sources. Each bar segment is a status; hover for the count and value.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {(["count", "value"] as const).map((k) => (
-            <div key={k} className="mb-2 flex items-center gap-3">
-              <span className="w-14 text-xs text-muted-foreground">{k === "count" ? "Items" : "Value"}</span>
-              <div className="flex h-6 flex-1 overflow-hidden rounded-md bg-secondary">
-                {shown
-                  .filter((s) => s[k] > 0)
-                  .map((s) => {
-                    const w = (s[k] / (k === "count" ? total : totalValue)) * 100;
-                    return (
-                      <Tip key={s.status} content={`${THREE_WAY_INFO[s.status].label}: ${s.count} items · ${inr(s.value)}`}>
-                        <button
-                          aria-label={THREE_WAY_INFO[s.status].label}
-                          onClick={() => setStatus(s.status)}
-                          className="h-full border-r border-background/60 transition hover:opacity-80"
-                          style={{ width: `${Math.max(w, 0.8)}%`, background: THREE_WAY_INFO[s.status].color }}
-                        />
-                      </Tip>
-                    );
-                  })}
-              </div>
-            </div>
-          ))}
-          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-            {shown.map((s) => (
-              <span key={s.status} className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full" style={{ background: THREE_WAY_INFO[s.status].color }} />
-                {THREE_WAY_INFO[s.status].short}
-              </span>
+      <SectionCard
+        className="mb-6"
+        icon={Triangle}
+        title="Where every rupee sits"
+        description={`${pct(total ? (summary[0].count / total) * 100 : 0)} of items agree in all three sources · bar shows value; hover a segment for count and ₹.`}
+      >
+        <div className="flex h-3 w-full gap-0.5 overflow-hidden rounded-full bg-muted">
+          {shown
+            .filter((s) => s.value > 0)
+            .map((s) => (
+              <Tip key={s.status} content={`${THREE_WAY_INFO[s.status].label}: ${s.count} items · ${inr(s.value)}`}>
+                <button
+                  aria-label={`${THREE_WAY_INFO[s.status].label}: ${s.count} items`}
+                  onClick={() => setStatus(s.status)}
+                  className={cn("h-full transition-opacity first:rounded-l-full last:rounded-r-full hover:opacity-80", THREE_WAY_TONE[s.status].bar)}
+                  style={{ width: `${Math.max((s.value / (totalValue || 1)) * 100, 0.8)}%` }}
+                />
+              </Tip>
             ))}
-          </div>
-        </CardContent>
-      </Card>
-
-      <div className="mb-3 flex flex-wrap items-center gap-3">
-        <NativeSelect value={status} onChange={(e) => setStatus(e.target.value as ThreeWayStatus | "BREAKS" | "")} aria-label="Status filter">
-          <option value="BREAKS">All breaks (not in all 3)</option>
-          <option value="">Every item</option>
-          {THREE_WAY_ORDER.map((s) => (
-            <option key={s} value={s}>
-              {THREE_WAY_INFO[s].label}
-            </option>
-          ))}
-        </NativeSelect>
-        <NativeSelect value={proc} onChange={(e) => setProc(e.target.value as ProcessCode | "")} aria-label="Process filter">
-          <option value="">All processes</option>
-          {procs.map((p) => (
-            <option key={p} value={p}>
-              {PROCESS_MAP[p].name}
-            </option>
-          ))}
-        </NativeSelect>
-        <div className="relative ml-auto">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search RRN/UTR, id, amount" className="w-64 pl-8" />
         </div>
-      </div>
+        <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2">
+          {shown.map((s) => (
+            <button key={s.status} onClick={() => setStatus(s.status)} className="flex items-center gap-2 text-caption text-muted-foreground hover:text-foreground">
+              <span className={cn("h-2 w-2 rounded-full", THREE_WAY_TONE[s.status].dot)} />
+              {THREE_WAY_INFO[s.status].short}
+              <span className="font-medium text-foreground num">{totalValue ? Math.round((s.value / totalValue) * 100) : 0}%</span>
+            </button>
+          ))}
+        </div>
+      </SectionCard>
 
-      {filtered.length === 0 ? (
-        <EmptyState icon={Triangle} title="Nothing matches these filters">
-          Try “Every item” or clear the search.
-        </EmptyState>
-      ) : (
-        <Card className="overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-secondary/60 text-left text-xs text-muted-foreground">
-                <tr>
-                  <th className="px-3 py-2.5 font-medium">Item</th>
-                  <th className="px-3 py-2.5 font-medium">RRN / ref</th>
-                  <th className="px-3 py-2.5 font-medium">Date</th>
-                  <th className="px-3 py-2.5 text-right font-medium">Amount</th>
-                  <th className="px-3 py-2.5 text-center font-medium">Bank</th>
-                  <th className="px-3 py-2.5 text-center font-medium">Switch</th>
-                  <th className="px-3 py-2.5 text-center font-medium">GL</th>
-                  <th className="px-3 py-2.5 font-medium">Status</th>
-                  <th className="px-3 py-2.5 font-medium">Keyed by</th>
-                  <th className="px-3 py-2.5" />
+      <DataTable
+        title="Items"
+        description={`${filtered.length} shown`}
+        stickyFirst
+        toolbar={
+          <>
+            <NativeSelect value={status} onChange={(e) => setStatus(e.target.value as ThreeWayStatus | "BREAKS" | "")} aria-label="Status filter" className="h-8 w-auto">
+              <option value="BREAKS">All breaks (not in all 3)</option>
+              <option value="">Every item</option>
+              {THREE_WAY_ORDER.map((s) => (
+                <option key={s} value={s}>
+                  {THREE_WAY_INFO[s].label}
+                </option>
+              ))}
+            </NativeSelect>
+            <NativeSelect value={proc} onChange={(e) => setProc(e.target.value as ProcessCode | "")} aria-label="Process filter" className="h-8 w-auto">
+              <option value="">All processes</option>
+              {procs.map((p) => (
+                <option key={p} value={p}>
+                  {PROCESS_MAP[p].name}
+                </option>
+              ))}
+            </NativeSelect>
+            <div className="relative">
+              <Search className="absolute left-2.5 top-2 h-4 w-4 text-subtle" />
+              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search RRN/UTR, id, amount" aria-label="Search three-way items" className="h-8 w-56 pl-8" />
+            </div>
+          </>
+        }
+        footer={filtered.length ? <Pager {...pg} /> : undefined}
+      >
+        {filtered.length === 0 ? (
+          <EmptyState icon={Triangle} title="Nothing matches these filters" className="m-6">
+            Try “Every item” or clear the search.
+          </EmptyState>
+        ) : (
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th>RRN / ref</th>
+                <th>Date</th>
+                <th className="text-right">Amount</th>
+                <th className="w-16 !px-1 text-center">Bank</th>
+                <th className="w-16 !px-1 text-center">Switch</th>
+                <th className="w-16 !px-1 text-center">GL</th>
+                <th>Status</th>
+                <th>Keyed by</th>
+                <th className="w-10"><span className="sr-only">Open</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {pg.slice.map((r, i) => (
+                <tr key={r.id} className="cursor-pointer" onClick={() => openThreeWay(r.id)} data-tour={i === 0 ? "threeway-row" : undefined}>
+                  <td>
+                    <span className="id-chip">{r.id}</span>
+                    <p className="mt-0.5 text-micro text-muted-foreground">{PROCESS_MAP[r.process]?.short}</p>
+                  </td>
+                  <td><span className="font-mono text-caption">{r.ref}</span></td>
+                  <td className="whitespace-nowrap num">{fmtDate(r.date)}</td>
+                  <td className="text-right"><Amount value={r.amount} className="font-medium" /></td>
+                  <td className="!px-1 text-center"><Mark ok={!!r.bank} /></td>
+                  <td className="!px-1 text-center"><Mark ok={!!r.switch} /></td>
+                  <td className="!px-1 text-center"><Mark ok={!!r.gl} /></td>
+                  <td><ThreeWayStatusBadge status={r.status} /></td>
+                  <td className="text-muted-foreground">{r.keyedBy === "reference" ? "RRN/UTR" : r.keyedBy === "amount_date" ? "Amount + date" : "—"}</td>
+                  <td className="text-right">
+                    <Button size="xs" variant="ghost" aria-label={`Open ${r.id}`} onClick={(e) => { e.stopPropagation(); openThreeWay(r.id); }}>
+                      <ChevronRight />
+                    </Button>
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {pg.slice.map((r, i) => (
-                  <tr key={r.id} className="cursor-pointer border-t transition hover:bg-secondary/40" onClick={() => openThreeWay(r.id)} data-tour={i === 0 ? "threeway-row" : undefined}>
-                    <td className="px-3 py-2.5">
-                      <span className="font-mono text-xs font-medium text-primary">{r.id}</span>
-                      <p className="text-[11px] text-muted-foreground">{PROCESS_MAP[r.process]?.short}</p>
-                    </td>
-                    <td className="px-3 py-2.5 font-mono text-xs">{r.ref}</td>
-                    <td className="px-3 py-2.5 text-xs">{fmtDate(r.date)}</td>
-                    <td className="px-3 py-2.5 text-right font-medium num">{inr(r.amount)}</td>
-                    <td className="px-3 py-2.5 text-center"><Mark ok={!!r.bank} /></td>
-                    <td className="px-3 py-2.5 text-center"><Mark ok={!!r.switch} /></td>
-                    <td className="px-3 py-2.5 text-center"><Mark ok={!!r.gl} /></td>
-                    <td className="px-3 py-2.5"><ThreeWayStatusBadge status={r.status} /></td>
-                    <td className="px-3 py-2.5 text-xs text-muted-foreground">{r.keyedBy === "reference" ? "RRN/UTR" : r.keyedBy === "amount_date" ? "Amount + date" : "—"}</td>
-                    <td className="px-3 py-2.5 text-right">
-                      <Button size="xs" variant="ghost" aria-label={`Open ${r.id}`} onClick={(e) => { e.stopPropagation(); openThreeWay(r.id); }}>
-                        <Eye />
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="border-t px-3">
-            <Pager {...pg} />
-          </div>
-        </Card>
-      )}
+              ))}
+            </tbody>
+          </table>
+        )}
+      </DataTable>
     </div>
   );
 }

@@ -88,24 +88,24 @@ export default function Audit() {
       {rows.length ? (
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-secondary/60 text-left text-xs text-muted-foreground">
+            <table className="data-table">
+              <thead>
                 <tr>
-                  <th className="px-3 py-2 font-medium">#</th>
-                  <th className="px-3 py-2 font-medium">When</th>
-                  <th className="px-3 py-2 font-medium">Who</th>
-                  <th className="px-3 py-2 font-medium">Action</th>
-                  <th className="px-3 py-2 font-medium">Record</th>
-                  <th className="px-3 py-2 font-medium">Before → After</th>
-                  <th className="px-3 py-2 font-medium">Reason</th>
+                  <th>#</th>
+                  <th>When</th>
+                  <th>Who</th>
+                  <th>Action</th>
+                  <th>Record</th>
+                  <th>Before → After</th>
+                  <th>Reason</th>
                 </tr>
               </thead>
               <tbody>
                 {pg.slice.map((e) => (
                   <tr key={e.id} className="border-t align-top">
-                    <td className="px-3 py-2 font-mono text-xs text-muted-foreground">{e.seq}</td>
-                    <td className="whitespace-nowrap px-3 py-2 text-xs">{fmtDateTime(e.at)}</td>
-                    <td className="px-3 py-2">
+                    <td className="font-mono text-xs text-muted-foreground">{e.seq}</td>
+                    <td className="whitespace-nowrap text-xs">{fmtDateTime(e.at)}</td>
+                    <td>
                       <span className="flex items-center gap-1.5 whitespace-nowrap">
                         <Avatar userId={e.actor === "system" ? undefined : e.actor} size={20} />
                         <span className="text-xs">
@@ -114,8 +114,8 @@ export default function Audit() {
                         </span>
                       </span>
                     </td>
-                    <td className="px-3 py-2 text-xs font-medium">{e.action}</td>
-                    <td className="px-3 py-2">
+                    <td className="text-xs font-medium">{e.action}</td>
+                    <td>
                       <Badge variant="secondary" className="mr-1 capitalize">{e.entityType}</Badge>
                       {clickable(e) ? (
                         <button className="font-mono text-xs text-primary hover:underline" onClick={() => openEntity(e)}>
@@ -125,12 +125,12 @@ export default function Audit() {
                         <span className="font-mono text-xs">{e.entityId}</span>
                       )}
                     </td>
-                    <td className="max-w-[260px] px-3 py-2 text-xs text-muted-foreground">
+                    <td className="max-w-[260px] text-xs text-muted-foreground">
                       {e.before ? <span className="line-through opacity-70">{e.before}</span> : null}
                       {e.before && e.after ? " → " : ""}
                       {e.after ? <span className="text-foreground">{e.after}</span> : null}
                     </td>
-                    <td className="max-w-[280px] px-3 py-2 text-xs">{e.reason ? `“${e.reason}”` : <span className="text-muted-foreground">—</span>}</td>
+                    <td className="max-w-[280px] text-xs">{e.reason ? `“${e.reason}”` : <span className="text-muted-foreground">—</span>}</td>
                   </tr>
                 ))}
               </tbody>
