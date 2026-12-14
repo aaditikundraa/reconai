@@ -14,9 +14,9 @@ export function Tip({ content, children, side = "top" }: { content: React.ReactN
     <T.Root delayDuration={150}>
       <T.Trigger asChild>{children}</T.Trigger>
       <T.Portal>
-        <T.Content side={side} sideOffset={6} className="z-[70] max-w-xs rounded-md bg-foreground px-2.5 py-1.5 text-xs leading-snug text-background shadow-lg animate-in fade-in-0 zoom-in-95">
+        <T.Content side={side} sideOffset={6} className="z-[70] max-w-xs rounded-md bg-slate-900 px-2.5 py-1.5 text-caption text-slate-50 shadow-float animate-in fade-in-0 zoom-in-95 dark:bg-slate-100 dark:text-slate-900">
           {content}
-          <T.Arrow className="fill-foreground" />
+          <T.Arrow className="fill-slate-900 dark:fill-slate-100" />
         </T.Content>
       </T.Portal>
     </T.Root>
@@ -26,12 +26,12 @@ export function Tip({ content, children, side = "top" }: { content: React.ReactN
 export const TabsRoot = Tabs.Root;
 export const TabsContent = Tabs.Content;
 export function TabsList({ className, ...p }: React.ComponentPropsWithoutRef<typeof Tabs.List>) {
-  return <Tabs.List className={cn("inline-flex h-9 items-center gap-1 rounded-lg bg-secondary p-1 text-muted-foreground", className)} {...p} />;
+  return <Tabs.List className={cn("inline-flex h-9 items-center gap-0.5 rounded-lg bg-secondary p-1 text-muted-foreground ring-1 ring-inset ring-border/60", className)} {...p} />;
 }
 export function TabsTrigger({ className, ...p }: React.ComponentPropsWithoutRef<typeof Tabs.Trigger>) {
   return (
     <Tabs.Trigger
-      className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1 text-[13px] font-medium transition-all data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-sm", className)}
+      className={cn("inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-table font-medium transition-colors hover:text-foreground data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-[0_1px_2px_rgb(15_23_42/0.08)] dark:data-[state=active]:bg-border-strong/60", className)}
       {...p}
     />
   );
@@ -41,7 +41,7 @@ export function Checkbox({ className, checked, ...p }: React.ComponentPropsWitho
   return (
     <CB.Root
       checked={checked}
-      className={cn("peer flex h-4 w-4 shrink-0 items-center justify-center rounded border border-input bg-card shadow-sm data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground data-[state=indeterminate]:bg-primary data-[state=indeterminate]:text-primary-foreground", className)}
+      className={cn("peer flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border border-border-strong bg-card data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground data-[state=indeterminate]:bg-primary data-[state=indeterminate]:text-primary-foreground", className)}
       {...p}
     >
       <CB.Indicator>{checked === "indeterminate" ? <Minus className="h-3 w-3" /> : <Check className="h-3 w-3" />}</CB.Indicator>
@@ -62,19 +62,19 @@ export const DropdownMenuTrigger = DM.Trigger;
 export function DropdownMenuContent({ className, ...p }: React.ComponentPropsWithoutRef<typeof DM.Content>) {
   return (
     <DM.Portal>
-      <DM.Content sideOffset={6} className={cn("z-50 min-w-[14rem] overflow-hidden rounded-lg border bg-popover p-1 text-popover-foreground shadow-xl animate-in fade-in-0 zoom-in-95", className)} {...p} />
+      <DM.Content sideOffset={6} className={cn("z-50 min-w-[14rem] overflow-hidden rounded-lg border bg-popover p-1 text-popover-foreground shadow-float animate-in fade-in-0 zoom-in-[0.98] slide-in-from-top-1", className)} {...p} />
     </DM.Portal>
   );
 }
 export function DropdownMenuItem({ className, ...p }: React.ComponentPropsWithoutRef<typeof DM.Item>) {
-  return <DM.Item className={cn("relative flex cursor-pointer select-none items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none focus:bg-secondary data-[disabled]:pointer-events-none data-[disabled]:opacity-50", className)} {...p} />;
+  return <DM.Item className={cn("relative flex cursor-pointer select-none items-center gap-2 rounded-md px-2 py-1.5 text-body outline-none focus:bg-secondary data-[disabled]:pointer-events-none data-[disabled]:opacity-50", className)} {...p} />;
 }
-export const DropdownMenuLabel = ({ className, ...p }: React.ComponentPropsWithoutRef<typeof DM.Label>) => <DM.Label className={cn("px-2 py-1.5 text-xs font-medium text-muted-foreground", className)} {...p} />;
+export const DropdownMenuLabel = ({ className, ...p }: React.ComponentPropsWithoutRef<typeof DM.Label>) => <DM.Label className={cn("px-2 py-1.5 text-caption font-medium text-subtle", className)} {...p} />;
 export const DropdownMenuSeparator = ({ className, ...p }: React.ComponentPropsWithoutRef<typeof DM.Separator>) => <DM.Separator className={cn("-mx-1 my-1 h-px bg-border", className)} {...p} />;
 
 export function Progress({ value, className, barClass }: { value: number; className?: string; barClass?: string }) {
   return (
-    <div className={cn("relative h-2 w-full overflow-hidden rounded-full bg-secondary", className)} role="progressbar" aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
+    <div className={cn("relative h-1.5 w-full overflow-hidden rounded-full bg-secondary", className)} role="progressbar" aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
       <div className={cn("h-full rounded-full bg-primary transition-all duration-700", barClass)} style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
     </div>
   );
@@ -83,7 +83,7 @@ export function Progress({ value, className, barClass }: { value: number; classN
 export function Skeleton({ className }: { className?: string }) {
   return (
     <div className={cn("relative overflow-hidden rounded-md bg-secondary", className)}>
-      <div className="absolute inset-0 -translate-x-full animate-shimmer bg-gradient-to-r from-transparent via-white/40 to-transparent dark:via-white/5" />
+      <div className="absolute inset-0 -translate-x-full animate-shimmer bg-gradient-to-r from-transparent via-white/60 to-transparent dark:via-white/5" />
     </div>
   );
 }
