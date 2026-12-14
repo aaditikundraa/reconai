@@ -15,7 +15,7 @@ import { chromium, type Locator, type Page } from "playwright";
 
 const PORT = 4173;
 const BASE = `http://localhost:${PORT}`;
-const OUT = path.resolve("docs/screenshots");
+const OUT = path.resolve(process.env.SHOTS_DIR ?? "docs/screenshots");
 fs.mkdirSync(OUT, { recursive: true });
 
 const HIDE_ID = "shot-hide";

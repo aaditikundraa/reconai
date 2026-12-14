@@ -2,68 +2,144 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * ReconAI design tokens. One accent (indigo 600), neutral slate surfaces, and
+ * semantic colours used only for meaning. Values are HSL channels so Tailwind
+ * opacity modifiers work (bg-success/10). See docs/design/design-system.md.
+ */
 @layer base {
   :root {
-    --background: 220 20% 98%;
-    --foreground: 224 30% 12%;
+    /* surfaces */
+    --background: 210 40% 98%; /* slate-50  #F8FAFC */
+    --foreground: 222 47% 11%; /* slate-900 #0F172A */
     --card: 0 0% 100%;
-    --card-foreground: 224 30% 12%;
+    --card-foreground: 222 47% 11%;
     --popover: 0 0% 100%;
-    --popover-foreground: 224 30% 12%;
+    --popover-foreground: 222 47% 11%;
+    --secondary: 210 40% 96%; /* slate-100 */
+    --secondary-foreground: 222 47% 11%;
+    --muted: 210 40% 96%;
+    --muted-foreground: 215 19% 35%; /* slate-600 #475569 — 7.6:1 on white */
+    --subtle-foreground: 215 16% 47%; /* slate-500 #64748B — 4.8:1 on white, captions only */
+    --border: 214 32% 91%; /* slate-200 */
+    --border-strong: 213 27% 84%; /* slate-300 */
+    --input: 213 27% 84%;
+    --sidebar: 0 0% 100%;
+
+    /* brand accent: indigo 600 #4F46E5 */
     --primary: 243 75% 59%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 220 16% 95%;
-    --secondary-foreground: 224 30% 15%;
-    --muted: 220 16% 95%;
-    --muted-foreground: 220 9% 44%;
-    --accent: 243 85% 96%;
-    --accent-foreground: 243 60% 40%;
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 0 0% 100%;
-    --border: 220 14% 90%;
-    --input: 220 14% 88%;
+    --accent: 226 100% 97%; /* indigo-50 */
+    --accent-foreground: 245 58% 51%; /* indigo-700 #4338CA */
     --ring: 243 75% 59%;
-    --success: 152 60% 38%;
-    --warning: 36 92% 46%;
-    --danger: 0 72% 51%;
-    --radius: 0.6rem;
+
+    /* semantic — text-safe shades (≥4.5:1 on white) */
+    --success: 161 94% 26%; /* emerald-700-ish #047A55 */
+    --warning: 26 90% 37%; /* amber-700 #B45309 */
+    --danger: 0 72% 46%; /* red-600/700 #C81E1E */
+    --info: 221 83% 48%; /* blue-600 */
+    --destructive: 0 72% 46%;
+    --destructive-foreground: 0 0% 100%;
+
+    /* charts: accent ramp + neutrals */
+    --chart-1: 243 75% 59%;
+    --chart-2: 239 84% 74%;
+    --chart-3: 229 94% 86%;
+    --chart-4: 215 16% 62%;
+    --chart-5: 214 20% 80%;
+    --chart-grid: 214 32% 93%;
+
+    /* persona identity */
+    --persona-robin: 243 75% 59%;
+    --persona-keshav: 173 80% 32%;
+    --persona-pabitra: 32 95% 44%;
+
+    --radius: 12px;
+    --radius-control: 8px;
+    --shadow-float: 0 12px 32px -8px rgb(15 23 42 / 0.18), 0 2px 6px -2px rgb(15 23 42 / 0.08);
   }
   .dark {
-    --background: 228 22% 7%;
-    --foreground: 220 20% 93%;
-    --card: 228 20% 10%;
-    --card-foreground: 220 20% 93%;
-    --popover: 228 20% 11%;
-    --popover-foreground: 220 20% 93%;
-    --primary: 243 85% 68%;
-    --primary-foreground: 230 30% 8%;
-    --secondary: 228 16% 16%;
-    --secondary-foreground: 220 20% 93%;
-    --muted: 228 16% 15%;
-    --muted-foreground: 220 10% 62%;
-    --accent: 243 40% 20%;
-    --accent-foreground: 243 90% 85%;
-    --destructive: 0 70% 56%;
+    --background: 224 28% 7%; /* #0D111A */
+    --foreground: 210 40% 96%;
+    --card: 223 24% 10%; /* #131925 */
+    --card-foreground: 210 40% 96%;
+    --popover: 223 22% 12%;
+    --popover-foreground: 210 40% 96%;
+    --secondary: 222 20% 15%;
+    --secondary-foreground: 210 40% 96%;
+    --muted: 222 20% 15%;
+    --muted-foreground: 215 20% 72%; /* ≈ 9:1 on card */
+    --subtle-foreground: 215 16% 60%; /* ≈ 5.6:1 on card */
+    --border: 222 18% 18%;
+    --border-strong: 222 16% 26%;
+    --input: 222 16% 26%;
+    --sidebar: 224 26% 8.5%;
+
+    --primary: 234 89% 74%; /* indigo-400 #818CF8 */
+    --primary-foreground: 230 40% 10%;
+    --accent: 243 40% 18%;
+    --accent-foreground: 230 94% 84%;
+    --ring: 234 89% 74%;
+
+    --success: 158 64% 52%;
+    --warning: 43 96% 56%;
+    --danger: 0 91% 71%;
+    --info: 213 94% 68%;
+    --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 100%;
-    --border: 228 14% 18%;
-    --input: 228 14% 22%;
-    --ring: 243 85% 68%;
-    --success: 152 55% 48%;
-    --warning: 38 92% 55%;
-    --danger: 0 75% 60%;
+
+    --chart-1: 234 89% 74%;
+    --chart-2: 239 60% 58%;
+    --chart-3: 243 40% 40%;
+    --chart-4: 215 14% 50%;
+    --chart-5: 217 14% 32%;
+    --chart-grid: 222 18% 16%;
+
+    --persona-robin: 234 89% 74%;
+    --persona-keshav: 172 66% 50%;
+    --persona-pabitra: 38 92% 58%;
+
+    --shadow-float: 0 16px 40px -8px rgb(0 0 0 / 0.6), 0 0 0 1px hsl(222 18% 20%);
   }
   * {
     @apply border-border;
   }
   html {
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
   body {
-    @apply bg-background text-foreground font-sans text-[14px];
+    @apply bg-background font-sans text-body text-foreground;
     font-feature-settings: "cv11", "ss01", "tnum";
+  }
+  /* every number in the app lines up: amounts, counts, dates, percentages */
+  table,
+  input,
+  .num,
+  [data-num] {
+    font-variant-numeric: tabular-nums;
+  }
+  code,
+  kbd,
+  .font-mono {
+    font-feature-settings: "zero" 0;
   }
   :focus-visible {
     @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
+  ::selection {
+    background: hsl(var(--primary) / 0.2);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
 
@@ -71,17 +147,80 @@
   .num {
     font-variant-numeric: tabular-nums;
   }
+  .shadow-float {
+    box-shadow: var(--shadow-float);
+  }
+  .scroll-thin {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border-strong)) transparent;
+  }
   .scroll-thin::-webkit-scrollbar {
     width: 8px;
     height: 8px;
   }
   .scroll-thin::-webkit-scrollbar-thumb {
-    @apply rounded-full bg-border;
+    border-radius: 9999px;
+    background: hsl(var(--border-strong));
   }
+
+  /* ---------------------------------------------------------------- DataTable */
+  .data-table {
+    @apply w-full border-separate border-spacing-0 text-table;
+  }
+  .data-table thead th {
+    @apply sticky top-0 z-[1] whitespace-nowrap border-b bg-card px-3 text-left text-caption font-medium text-muted-foreground;
+    height: 36px;
+  }
+  .data-table thead th:first-child,
+  .data-table tbody td:first-child {
+    @apply pl-5;
+  }
+  .data-table thead th:last-child,
+  .data-table tbody td:last-child {
+    @apply pr-5;
+  }
+  .data-table tbody td {
+    @apply border-b border-border/70 px-3 align-middle;
+    padding-top: var(--row-py, 10px);
+    padding-bottom: var(--row-py, 10px);
+  }
+  .data-table tbody tr:last-child td {
+    @apply border-b-0;
+  }
+  .data-table tbody tr {
+    @apply transition-colors;
+  }
+  .data-table tbody tr:hover td {
+    background: hsl(var(--secondary) / 0.7);
+  }
+  .data-table tbody tr[data-selected="true"] td {
+    background: hsl(var(--primary) / 0.06);
+  }
+  .data-table th.num,
+  .data-table td.num,
+  .data-table .text-right {
+    text-align: right;
+  }
+  .sticky-first .data-table td:first-child,
+  .sticky-first .data-table th:first-child {
+    @apply sticky left-0 z-[2] bg-card;
+  }
+  .density-compact {
+    --row-py: 6px;
+  }
+  .density-comfortable {
+    --row-py: 12px;
+  }
+
+  /* ID chips: EXC-1005, RRN, UTR */
+  .id-chip {
+    @apply rounded-[5px] bg-secondary px-1.5 py-px font-mono text-[12px] font-medium text-foreground/90;
+  }
+
   .tour-highlight {
     position: relative;
     z-index: 45;
-    @apply ring-2 ring-primary ring-offset-2 ring-offset-background rounded-lg animate-pulse-ring;
+    @apply animate-pulse-ring rounded-lg ring-2 ring-primary ring-offset-2 ring-offset-background;
   }
 }
 
