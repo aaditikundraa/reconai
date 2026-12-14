@@ -1,7 +1,6 @@
 import * as React from "react";
 import { toast } from "sonner";
-import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip as RTooltip, XAxis, YAxis } from "recharts";
-import { Check, Pencil, Sparkles, X } from "lucide-react";
+import { Check, CheckCircle2, CircleDot, MinusCircle, Pencil, Sparkles, X, XCircle } from "lucide-react";
 import type { Match, Txn } from "@/lib/types";
 import { AUTO_MATCH_THRESHOLD, RECON_LABEL, SOURCE_LABEL } from "@/lib/constants";
 import { explainMatch, scorePair } from "@/lib/matching/engine";
@@ -12,7 +11,7 @@ import { useApp } from "@/store/useApp";
 import { useMe, useTxnMap } from "@/store/hooks";
 import { cn } from "@/lib/utils";
 import { BreakBadge, Confidence, ReasonDialog } from "./shared";
-import { RecordCard, RESULT_LABEL, RESULT_STYLE } from "./RecordView";
+import { RecordCard, RESULT_LABEL } from "./RecordView";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Dialog, SheetContent } from "./ui/dialog";
@@ -37,66 +36,84 @@ export const STATUS_BADGE: Record<Match["status"], { label: string; v: "success"
   rolled_back: { label: "Rolled back with its run", v: "secondary" },
 };
 
-const BAR_COLOR = { match: "hsl(var(--success))", partial: "hsl(var(--warning))", mismatch: "hsl(var(--danger))", na: "hsl(var(--muted-foreground))" };
 
 export function MatchExplain({ m, compact }: { m: Match; compact?: boolean }) {
   const txns = useTxnMap();
   const { score, explanation, a, b } = explainMatch(m, txns);
   const data = score.breakdown.map((f) => ({ field: f.field, points: f.points, rest: Math.max(0, f.weight - f.points), max: f.weight, result: f.result }));
+  const earned = score.breakdown.reduce((a, f) => a + f.points, 0);
   return (
-    <div className="space-y-5">
-      <div className="rounded-lg border border-primary/25 bg-primary/5 p-4" data-tour="match-explanation">
-        <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary">
+    <div className="space-y-6">
+      <div className="flex items-center gap-5 rounded-xl border bg-card p-5">
+        <div className="relative h-20 w-20 shrink-0">
+          <svg viewBox="0 0 36 36" className="h-20 w-20 -rotate-90" aria-hidden>
+            <circle cx="18" cy="18" r="15.5" fill="none" strokeWidth="3" className="stroke-secondary" />
+            <circle cx="18" cy="18" r="15.5" fill="none" strokeWidth="3" strokeLinecap="round" strokeDasharray={`${(m.confidence / 100) * 97.4} 97.4`} className={m.confidence >= AUTO_MATCH_THRESHOLD ? "stroke-success" : m.confidence >= 80 ? "stroke-primary" : "stroke-warning"} />
+          </svg>
+          <span className="absolute inset-0 flex items-center justify-center text-[22px] font-semibold tracking-tight num">{m.confidence}%</span>
+        </div>
+        <div className="min-w-0">
+          <p className="text-caption font-medium text-muted-foreground">Match confidence</p>
+          <p className="mt-0.5 text-section">
+            {m.confidence >= AUTO_MATCH_THRESHOLD ? "High — auto-matched" : m.confidence >= 80 ? "Good — needs a human decision" : "Low — flagged high-risk"}
+          </p>
+          <p className="mt-1 text-caption text-muted-foreground num">
+            {earned} of {score.breakdown.reduce((a, f) => a + f.weight, 0)} points · {score.breakdown.filter((f) => f.result === "match").length} of {score.breakdown.length} fields agree
+          </p>
+        </div>
+      </div>
+
+      <div className="rounded-xl border-l-[3px] border-primary bg-accent/60 px-4 py-3.5" data-tour="match-explanation">
+        <p className="mb-1 flex items-center gap-1.5 text-caption font-semibold text-primary">
           <Sparkles className="h-3.5 w-3.5" /> Why ReconAI matched these
         </p>
-        <p className="text-[14px] leading-relaxed">{explanation}</p>
+        <p className="text-body leading-relaxed text-foreground">{explanation}</p>
       </div>
 
       <div>
-        <p className="mb-2 text-sm font-semibold">Field-by-field comparison</p>
-        <div className="overflow-hidden rounded-lg border">
-          <div className="grid grid-cols-[110px_1fr_1fr_90px] bg-secondary/60 px-3 py-2 text-xs font-medium text-muted-foreground">
+        <p className="mb-2 text-section">Field-by-field comparison</p>
+        <div className="overflow-hidden rounded-xl border">
+          <div className="grid grid-cols-[28px_96px_1fr_1fr] gap-x-3 border-b bg-secondary/50 px-4 py-2 text-caption font-medium text-muted-foreground">
+            <span aria-hidden />
             <span>Field</span>
             <span>{a.length > 1 ? `${a.length} records` : SOURCE_LABEL[a[0]?.source]}</span>
             <span>{b.length > 1 ? `${b.length} records` : SOURCE_LABEL[b[0]?.source]}</span>
-            <span className="text-right">Result</span>
           </div>
-          {score.breakdown.map((f) => (
-            <div key={f.field} className={cn("grid grid-cols-[110px_1fr_1fr_90px] items-start gap-x-2 border-t px-3 py-2 text-[13px]", f.result === "match" ? "bg-success/[0.04]" : f.result === "partial" ? "bg-warning/[0.06]" : f.result === "mismatch" ? "bg-danger/[0.05]" : "")}>
-              <span className="font-medium">{f.field}</span>
-              <span className={cn("break-all rounded border px-1.5 py-0.5 font-mono text-[12px]", RESULT_STYLE[f.result])}>{f.aValue}</span>
-              <span className={cn("break-all rounded border px-1.5 py-0.5 font-mono text-[12px]", RESULT_STYLE[f.result])}>{f.bValue}</span>
-              <span className="text-right">
-                <span className={cn("rounded-full border px-1.5 py-0.5 text-[11px] font-medium", RESULT_STYLE[f.result])}>{RESULT_LABEL[f.result]}</span>
-              </span>
-              <span />
-              <span className="col-span-3 pt-1 text-xs text-muted-foreground">{f.note}</span>
-            </div>
-          ))}
+          {score.breakdown.map((f) => {
+            const Icon = f.result === "match" ? CheckCircle2 : f.result === "partial" ? CircleDot : f.result === "mismatch" ? XCircle : MinusCircle;
+            const tone = f.result === "match" ? "text-success" : f.result === "partial" ? "text-warning" : f.result === "mismatch" ? "text-danger" : "text-subtle";
+            return (
+              <div key={f.field} className="grid grid-cols-[28px_96px_1fr_1fr] items-start gap-x-3 border-b px-4 py-2.5 text-table last:border-b-0">
+                <Icon className={cn("mt-0.5 h-4 w-4", tone)} aria-label={RESULT_LABEL[f.result]} />
+                <span className="font-medium">
+                  {f.field}
+                  <span className={cn("block text-micro font-medium", tone)}>{RESULT_LABEL[f.result]}</span>
+                </span>
+                <span className="break-all font-mono text-[12px]">{f.aValue}</span>
+                <span className="break-all font-mono text-[12px]">{f.bValue}</span>
+                <span />
+                <span className="col-span-3 pt-1 text-caption text-muted-foreground">{f.note}</span>
+              </div>
+            );
+          })}
         </div>
       </div>
 
       <div>
-        <p className="mb-1 text-sm font-semibold">Contribution to the {m.confidence}% score</p>
-        <div className="h-[170px]">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={data} layout="vertical" margin={{ left: 8, right: 24, top: 4, bottom: 4 }}>
-              <CartesianGrid horizontal={false} strokeDasharray="3 3" stroke="hsl(var(--border))" />
-              <XAxis type="number" domain={[0, 40]} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} />
-              <YAxis type="category" dataKey="field" width={74} tick={{ fontSize: 12, fill: "hsl(var(--foreground))" }} />
-              <RTooltip
-                cursor={{ fill: "hsl(var(--secondary))" }}
-                contentStyle={{ background: "hsl(var(--popover))", border: "1px solid hsl(var(--border))", borderRadius: 8, fontSize: 12 }}
-                formatter={(v: number, n, p) => (n === "rest" ? [`${v} points not earned`, "Gap"] : [`${v} of ${(p.payload as { max: number }).max} points`, "Contribution"])}
-              />
-              <Bar dataKey="points" stackId="s" barSize={14}>
-                {data.map((d) => (
-                  <Cell key={d.field} fill={BAR_COLOR[d.result]} />
-                ))}
-              </Bar>
-              <Bar dataKey="rest" stackId="s" fill="hsl(var(--secondary))" radius={[0, 4, 4, 0]} barSize={14} />
-            </BarChart>
-          </ResponsiveContainer>
+        <p className="mb-3 text-section">Contribution to the {m.confidence}% score</p>
+        <div className="space-y-2.5">
+          {data.map((d) => (
+            <div key={d.field} className="grid grid-cols-[96px_1fr_72px] items-center gap-3 text-table">
+              <span className="text-muted-foreground">{d.field}</span>
+              <span className="relative h-2 overflow-hidden rounded-full bg-secondary" role="img" aria-label={`${d.points} of ${d.max} points`}>
+                <span className="absolute inset-y-0 left-0 rounded-full bg-primary transition-[width] duration-500" style={{ width: `${(d.points / Math.max(1, d.max)) * 100}%`, opacity: d.result === "match" ? 1 : 0.55 }} />
+              </span>
+              <span className="text-right num">
+                <span className="font-medium">{d.points}</span>
+                <span className="text-subtle"> / {d.max}</span>
+              </span>
+            </div>
+          ))}
         </div>
       </div>
 
@@ -177,8 +194,8 @@ function MatchPanel({ m }: { m: Match }) {
     >
       <div className="space-y-6 p-6">
         {canAct ? (
-          <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-3" data-tour="match-actions">
-            <p className="mr-auto text-sm text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-3 pl-4" data-tour="match-actions">
+            <p className="mr-auto text-table text-muted-foreground">
               {m.confidence < AUTO_MATCH_THRESHOLD ? `Under ${AUTO_MATCH_THRESHOLD}% — ReconAI never auto-accepts this. Your call:` : "Decide:"}
             </p>
             <Button size="sm" variant="success" onClick={() => setDlg("accept")} data-tour="accept-match">
@@ -193,13 +210,13 @@ function MatchPanel({ m }: { m: Match }) {
           </div>
         ) : null}
         {m.status === "pending_approval" && prop ? (
-          <p className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+          <p className="rounded-xl border border-warning/30 bg-warning/10 p-3 text-table">
             Proposed by <b>{me?.id === prop.maker ? "you" : userName(prop.maker)}</b> ({prop.id}) · “{prop.reason}” — waiting for a checker.
           </p>
         ) : null}
         <MatchExplain m={m} />
         <div>
-          <p className="mb-2 text-sm font-semibold">Audit history</p>
+          <p className="mb-2 text-section">Audit history</p>
           <AuditList entries={history} empty={m.status === "auto" ? "Auto-matched by the engine during the run. No manual actions." : "No actions yet."} />
         </div>
       </div>

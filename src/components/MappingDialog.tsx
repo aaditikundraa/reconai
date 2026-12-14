@@ -7,11 +7,12 @@ import type { ParsedFile } from "@/lib/recon";
 import { mapFile } from "@/lib/recon";
 import { useApp } from "@/store/useApp";
 import { cn } from "@/lib/utils";
+import { ConfidencePill } from "./shared";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 import { NativeSelect } from "./ui/input";
-import { Checkbox, Progress } from "./ui/misc";
+import { Checkbox } from "./ui/misc";
 
 export function MappingDialog({
   file, initial, open, onOpenChange, onConfirm, readOnly,
@@ -72,7 +73,7 @@ export function MappingDialog({
           {changed ? <Sparkles className="h-5 w-5 text-warning" /> : <CheckCircle2 className="h-5 w-5 text-success" />}
           <div className="flex-1">
             <p className="font-medium">{mappingSummary(result)}</p>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-caption text-muted-foreground">
               {changed
                 ? `Renamed: ${result.renamedColumns.map((c) => `“${c}”`).join(", ")}${result.reordered ? " · column order changed" : ""}. No macro to fix, no IT ticket.`
                 : `All columns recognised${result.usedTemplate ? " using your saved template" : ""}.`}
@@ -90,40 +91,37 @@ export function MappingDialog({
           ) : null}
         </div>
 
-        <div className="overflow-x-auto rounded-lg border">
-          <table className="w-full text-sm">
-            <thead className="bg-secondary/60 text-left text-xs text-muted-foreground">
+        <div className="max-h-[48vh] overflow-auto rounded-lg border scroll-thin">
+          <table className="data-table">
+            <thead>
               <tr>
-                <th className="px-3 py-2 font-medium">Source column</th>
-                <th className="px-3 py-2 font-medium">Sample values</th>
-                <th className="px-3 py-2 font-medium">Standard field</th>
-                <th className="w-48 px-3 py-2 font-medium">Confidence</th>
+                <th>Source column</th>
+                <th className="w-6" aria-label="maps to" />
+                <th>Standard field</th>
+                <th className="w-[38%]">Confidence</th>
               </tr>
             </thead>
             <tbody>
               {result.mappings.map((m) => {
                 const renamed = result.renamedColumns.includes(m.column);
                 return (
-                  <tr key={m.column} className="border-t align-top">
-                    <td className="px-3 py-2.5">
+                  <tr key={m.column} className="align-top">
+                    <td className="max-w-[240px]">
                       <div className="flex items-center gap-1.5 font-medium">
-                        <FileSpreadsheet className="h-3.5 w-3.5 text-muted-foreground" />
-                        {m.column}
+                        <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                        <span className="truncate">{m.column}</span>
+                        {renamed ? <Badge variant="info">Renamed</Badge> : null}
                       </div>
-                      {renamed ? <Badge variant="warning" className="mt-1">renamed</Badge> : null}
+                      <div className="mt-1 truncate font-mono text-micro text-subtle">{sample(m.column).slice(0, 2).join(" · ")}</div>
                     </td>
-                    <td className="max-w-[220px] px-3 py-2.5 font-mono text-[11px] text-muted-foreground">
-                      {sample(m.column).map((v, i) => (
-                        <div key={i} className="truncate">
-                          {v}
-                        </div>
-                      ))}
+                    <td className="pt-3 text-subtle" aria-hidden>
+                      →
                     </td>
-                    <td className="px-3 py-2.5">
+                    <td>
                       {readOnly ? (
                         <span className="font-medium">{options.find((o) => o.key === m.field)?.label ?? "Ignored"}</span>
                       ) : (
-                        <NativeSelect value={m.field} onChange={(e) => changeField(m.column, e.target.value)} className="h-8 w-48 text-xs" aria-label={`Mapping for ${m.column}`}>
+                        <NativeSelect value={m.field} onChange={(e) => changeField(m.column, e.target.value)} className="h-8 w-48 text-table" aria-label={`Mapping for ${m.column}`}>
                           {options.map((o) => (
                             <option key={o.key} value={o.key}>
                               {o.label}
@@ -133,12 +131,9 @@ export function MappingDialog({
                         </NativeSelect>
                       )}
                     </td>
-                    <td className="px-3 py-2.5">
-                      <div className="flex items-center gap-2">
-                        <Progress value={m.confidence} className="h-1.5" barClass={m.confidence >= 90 ? "bg-success" : m.confidence >= 70 ? "bg-primary" : "bg-warning"} />
-                        <span className="w-9 text-right text-xs font-semibold num">{m.confidence}%</span>
-                      </div>
-                      <p className="mt-1 text-[11px] leading-snug text-muted-foreground">{m.reason}</p>
+                    <td>
+                      <ConfidencePill value={m.confidence} />
+                      <p className="mt-1 text-caption text-muted-foreground">{m.reason}</p>
                     </td>
                   </tr>
                 );
@@ -148,14 +143,14 @@ export function MappingDialog({
         </div>
 
         {missing.length ? (
-          <p className="flex items-center gap-2 rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">
+          <p className="flex items-center gap-2 rounded-md bg-danger/10 px-3 py-2 text-table text-danger">
             <Info className="h-4 w-4" /> Required field{missing.length > 1 ? "s" : ""} not mapped: {missing.join(", ")}
           </p>
         ) : null}
 
         <DialogFooter className="items-center sm:justify-between">
           {!readOnly ? (
-            <label className="flex items-center gap-2 text-sm">
+            <label className="flex items-center gap-2 text-table">
               <Checkbox checked={save} onCheckedChange={(v) => setSave(!!v)} /> Save as mapping template for {SOURCE_LABEL[result.source]}
             </label>
           ) : (

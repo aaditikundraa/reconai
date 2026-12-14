@@ -4,18 +4,18 @@ import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
 import {
-  ArrowRight, CheckCircle2, CircleDashed, Database, FileUp, Files, GitCompareArrows, Landmark, Loader2, Play, Repeat2, Sparkles, Upload, Wand2, AlertTriangle, CreditCard,
+  ArrowRight, CheckCircle2, Database, FileUp, Files, GitCompareArrows, Landmark, Loader2, Play, Repeat2, Sparkles, Upload, Wand2, AlertTriangle, CreditCard,
 } from "lucide-react";
 import type { MappingResult, RunSummary, SourceKind } from "@/lib/types";
 import { SOURCE_LABEL, RECON_LABEL } from "@/lib/constants";
-import { fmtDateTime, inrShort, pct } from "@/lib/format";
+import { fmtDateTime, pct } from "@/lib/format";
 import { mappingSummary } from "@/lib/fieldMapper";
 import { mapFile, type ParsedFile } from "@/lib/recon";
 import { uniqueOpen } from "@/lib/metrics";
 import { useApp } from "@/store/useApp";
 import { commitFile, fetchSample, loadSampleFiles, readUpload, useMe } from "@/store/hooks";
 import { cn } from "@/lib/utils";
-import { BreakBadge, ConfirmDialog, PageHeader, SlaBadge } from "@/components/shared";
+import { Amount, BreakBadge, ConfirmDialog, PageHeader, SlaBadge } from "@/components/shared";
 import { MappingDialog } from "@/components/MappingDialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -66,35 +66,50 @@ function RunDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: bo
           </DialogTitle>
           <DialogDescription>Bank ↔ GL · Switch ↔ Bank · Bank ↔ Card settlement</DialogDescription>
         </DialogHeader>
-        <ol className="space-y-3">
+        <ol className="relative">
           {STEPS.map((s, i) => {
             const state = i < step || (i === 4 && done) ? "done" : i === step ? "active" : "todo";
+            const last = i === STEPS.length - 1;
             return (
-              <motion.li key={s} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.05 }} className="flex items-start gap-3">
-                <span className="mt-0.5">
-                  {state === "done" ? <CheckCircle2 className="h-5 w-5 text-success" /> : state === "active" ? <Loader2 className="h-5 w-5 animate-spin text-primary" /> : <CircleDashed className="h-5 w-5 text-muted-foreground/50" />}
+              <motion.li key={s} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04, duration: 0.18 }} className="relative flex gap-4 pb-5 last:pb-0">
+                {!last ? <span className={cn("absolute left-[11px] top-7 bottom-1 w-px transition-colors duration-300", state === "done" ? "bg-success/50" : "bg-border")} aria-hidden /> : null}
+                <span
+                  className={cn(
+                    "relative z-[1] flex h-6 w-6 shrink-0 items-center justify-center rounded-full ring-1 ring-inset transition-colors duration-200",
+                    state === "done" ? "bg-success text-white ring-success dark:text-slate-950" : state === "active" ? "bg-primary/10 text-primary ring-primary/40" : "bg-card text-subtle ring-border-strong",
+                  )}
+                >
+                  {state === "done" ? (
+                    <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" aria-hidden>
+                      <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="24" className="animate-tick" />
+                    </svg>
+                  ) : state === "active" ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <span className="text-micro font-semibold num">{i + 1}</span>
+                  )}
                 </span>
-                <div>
-                  <p className={cn("font-medium", state === "todo" && "text-muted-foreground")}>{s}</p>
-                  <p className="text-xs text-muted-foreground">{detail[i]}</p>
+                <div className="min-w-0 pt-0.5">
+                  <p className={cn("text-body font-medium", state === "todo" && "text-muted-foreground")}>{s}</p>
+                  {detail[i] ? <p className="mt-0.5 text-caption text-muted-foreground">{detail[i]}</p> : null}
                 </div>
               </motion.li>
             );
           })}
         </ol>
-        <Progress value={done ? 100 : (step / 4) * 100} />
+        {!done ? <Progress value={(step / 4) * 100} /> : null}
         {done && summary ? (
           <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
-            <div className="grid grid-cols-4 gap-2 text-center">
+            <div className="grid grid-cols-4 divide-x rounded-xl border bg-card">
               {[
                 ["Match rate", pct(summary.matchRate)],
                 ["Auto-matched", summary.autoMatched],
                 ["AI suggestions", summary.suggested],
                 ["Exceptions", summary.exceptions],
               ].map(([l, v]) => (
-                <div key={l} className="rounded-lg border bg-secondary/40 p-2">
-                  <p className="text-lg font-semibold num">{v}</p>
-                  <p className="text-[11px] text-muted-foreground">{l}</p>
+                <div key={l} className="px-4 py-3">
+                  <p className="text-caption text-muted-foreground">{l}</p>
+                  <p className="mt-1 text-metric num">{v}</p>
                 </div>
               ))}
             </div>
@@ -112,6 +127,40 @@ function RunDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: bo
         ) : null}
       </DialogContent>
     </Dialog>
+  );
+}
+
+const FLOW = [
+  { label: "Load files", hint: "Bank, switch, GL, card" },
+  { label: "Run reconciliation", hint: "Match, explain, classify" },
+  { label: "Work exceptions", hint: "Investigate and propose" },
+];
+
+/** Load files → Run reconciliation → Work exceptions, with the current step highlighted. */
+function FlowStrip({ step, loaded }: { step: number; loaded: number }) {
+  return (
+    <ol className="mb-6 grid grid-cols-3 overflow-hidden rounded-xl border bg-card" aria-label="Workflow">
+      {FLOW.map((f, i) => {
+        const state = i < step ? "done" : i === step ? "current" : "todo";
+        return (
+          <li key={f.label} aria-current={state === "current" ? "step" : undefined} className={cn("relative flex items-center gap-3 px-5 py-3.5", i > 0 && "border-l", state === "current" && "bg-accent/50")}>
+            {state === "current" ? <span className="absolute inset-x-0 bottom-0 h-0.5 bg-primary" aria-hidden /> : null}
+            <span
+              className={cn(
+                "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-caption font-semibold ring-1 ring-inset num",
+                state === "done" ? "bg-success text-white ring-success dark:text-slate-950" : state === "current" ? "bg-primary text-primary-foreground ring-primary" : "bg-card text-subtle ring-border-strong",
+              )}
+            >
+              {state === "done" ? <CheckCircle2 className="h-4 w-4" /> : i + 1}
+            </span>
+            <div className="min-w-0">
+              <p className={cn("text-body font-medium", state === "todo" && "text-muted-foreground")}>{f.label}</p>
+              <p className="truncate text-caption text-muted-foreground">{i === 0 ? `${loaded} of 4 sources loaded` : f.hint}</p>
+            </div>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
@@ -189,7 +238,9 @@ export default function Workbench() {
         </Button>
       </PageHeader>
 
-      <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
+      <FlowStrip step={!hasRun ? (loadedCount >= 2 ? 1 : 0) : 2} loaded={loadedCount} />
+
+      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <Card>
           <CardHeader>
             <CardTitle>Load files</CardTitle>
@@ -211,11 +262,27 @@ export default function Workbench() {
               onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && inputRef.current?.click()}
               role="button"
               tabIndex={0}
-              className={cn("flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-6 py-8 text-center transition", drag ? "border-primary bg-primary/5" : "hover:border-primary/50 hover:bg-secondary/40")}
+              className={cn(
+                "flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border-strong bg-background/60 px-6 py-10 text-center transition-colors",
+                drag ? "border-primary bg-primary/5" : "hover:border-primary/50 hover:bg-accent/40",
+              )}
             >
-              <Upload className="h-7 w-7 text-primary" />
-              <p className="font-medium">Drop bank, switch, GL or card files here</p>
-              <p className="text-xs text-muted-foreground">or click to browse · .csv, .xlsx</p>
+              <span className={cn("flex h-11 w-11 items-center justify-center rounded-xl ring-1 transition-colors", drag ? "bg-primary text-primary-foreground ring-primary" : "bg-card text-primary ring-border")}>
+                <Upload className="h-5 w-5" />
+              </span>
+              <div>
+                <p className="text-body font-medium">
+                  Drop files here or <span className="text-primary">browse</span>
+                </p>
+                <p className="mt-1 text-caption text-muted-foreground">Bank statement, switch file, general ledger or card settlement — any column layout</p>
+              </div>
+              <div className="flex flex-wrap justify-center gap-1.5">
+                {[".csv", ".xlsx", ".xls", ".txt"].map((x) => (
+                  <span key={x} className="rounded-md border bg-card px-1.5 py-0.5 font-mono text-micro text-muted-foreground">
+                    {x}
+                  </span>
+                ))}
+              </div>
               <input ref={inputRef} type="file" accept=".csv,.xlsx,.xls,.txt" multiple className="hidden" onChange={(e) => e.target.files && handleFiles(e.target.files)} />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -224,16 +291,16 @@ export default function Workbench() {
                 const Icon = SOURCE_ICON[k];
                 const avg = f ? Math.round(f.mapping.filter((m) => m.field !== "ignore").reduce((a, m) => a + m.confidence, 0) / Math.max(1, f.mapping.filter((m) => m.field !== "ignore").length)) : 0;
                 return (
-                  <div key={k} className={cn("rounded-lg border p-3 transition", f ? "bg-card" : "bg-secondary/30")}>
+                  <div key={k} className={cn("rounded-lg border p-3 transition-colors", f ? "bg-card" : "border-dashed bg-transparent")}>
                     <div className="flex items-center gap-2">
-                      <div className={cn("rounded-md p-1.5", f ? "bg-success/12 text-success" : "bg-secondary text-muted-foreground")}>
+                      <div className={cn("rounded-md p-1.5", f ? "bg-success/10 text-success" : "bg-secondary text-muted-foreground")}>
                         <Icon className="h-4 w-4" />
                       </div>
-                      <p className="flex-1 font-medium">{SOURCE_LABEL[k]}</p>
-                      {f ? <CheckCircle2 className="h-4 w-4 text-success" /> : <span className="text-xs text-muted-foreground">waiting</span>}
+                      <p className="flex-1 text-table font-medium">{SOURCE_LABEL[k]}</p>
+                      {f ? <CheckCircle2 className="h-4 w-4 text-success" /> : <span className="text-caption text-subtle">Waiting</span>}
                     </div>
                     {f ? (
-                      <div className="mt-2 space-y-1 text-xs text-muted-foreground">
+                      <div className="mt-2 space-y-1.5 text-caption text-muted-foreground">
                         <p className="truncate">
                           {f.name} · <span className="num">{f.rows}</span> rows
                         </p>
@@ -245,13 +312,13 @@ export default function Workbench() {
                         </div>
                       </div>
                     ) : (
-                      <p className="mt-2 text-xs text-muted-foreground">Not loaded yet</p>
+                      <p className="mt-2 text-caption text-subtle">Not loaded yet</p>
                     )}
                   </div>
                 );
               })}
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-accent/60 px-3 py-2.5 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/15 bg-accent/50 px-3 py-2.5 text-table">
               <span className="flex items-center gap-2 text-accent-foreground">
                 <Wand2 className="h-4 w-4" /> Switch vendor changed their file layout? Try it.
               </span>
@@ -272,14 +339,14 @@ export default function Workbench() {
               {summary ? (
                 <div className="space-y-3">
                   <div className="flex items-end gap-3">
-                    <p className="text-4xl font-semibold tracking-tight num">{pct(summary.matchRate)}</p>
-                    <p className="pb-1 text-sm text-muted-foreground">match rate</p>
+                    <p className="text-[40px] font-semibold leading-none tracking-tight num">{pct(summary.matchRate)}</p>
+                    <p className="pb-1 text-table text-muted-foreground">match rate</p>
                   </div>
                   {(Object.keys(summary.byRecon) as (keyof typeof summary.byRecon)[]).map((r) => {
                     const v = summary.byRecon[r];
                     return (
                       <div key={r}>
-                        <div className="mb-1 flex justify-between text-xs">
+                        <div className="mb-1 flex justify-between text-caption">
                           <span>{RECON_LABEL[r]}</span>
                           <span className="num text-muted-foreground">
                             {v.matched}/{v.total}
@@ -303,7 +370,7 @@ export default function Workbench() {
                   </div>
                 </div>
               ) : (
-                <ol className="space-y-2 text-sm text-muted-foreground">
+                <ol className="space-y-2 text-table text-muted-foreground">
                   <li className={cn(loadedCount === 4 && "text-success")}>1. Load the four files ({loadedCount}/4)</li>
                   <li>2. Run reconciliation (under 3 seconds)</li>
                   <li>3. Review suggestions & exceptions</li>
@@ -320,9 +387,9 @@ export default function Workbench() {
             <CardContent className="space-y-1.5">
               {myOpen.slice(0, 6).map((e) => (
                 <button key={e.id} onClick={() => useApp.getState().openException(e.id)} className="flex w-full items-center gap-2 rounded-md border px-2.5 py-2 text-left text-sm hover:bg-secondary">
-                  <span className="font-mono text-xs text-muted-foreground">{e.id}</span>
+                  <span className="id-chip">{e.id}</span>
                   <BreakBadge type={e.rootCause.type} />
-                  <span className="flex-1 text-right font-medium num">{inrShort(e.amount)}</span>
+                  <Amount value={e.amount} short className="flex-1 text-right font-medium" />
                   <SlaBadge sla={slaOf(e.ageDays)} age={e.ageDays} />
                 </button>
               ))}
@@ -331,16 +398,16 @@ export default function Workbench() {
                   <Link to="/exceptions?assignee=me">View all {myOpen.length}</Link>
                 </Button>
               ) : null}
-              {!myOpen.length && hasRun ? <p className="text-sm text-muted-foreground">Nothing assigned to you — nice.</p> : null}
+              {!myOpen.length && hasRun ? <p className="text-table text-muted-foreground">Nothing assigned to you — nice.</p> : null}
             </CardContent>
           </Card>
         </div>
       </div>
 
-      <TodaysFiles className="mt-5" />
+      <TodaysFiles className="mt-6" />
 
       {summary ? (
-        <Card className="mt-5">
+        <Card className="mt-6">
           <CardHeader>
             <CardTitle>How today's records were matched</CardTitle>
             <CardDescription>Passes run in order; each record is used at most once per reconciliation.</CardDescription>
@@ -354,9 +421,9 @@ export default function Workbench() {
               ["one_to_many", "One-to-many"],
               ["reversal", "Reversal pairing"],
             ].map(([k, l]) => (
-              <div key={k} className="rounded-lg border p-3">
-                <p className="text-2xl font-semibold num">{summary.byPass[k] ?? 0}</p>
-                <p className="text-xs text-muted-foreground">{l}</p>
+              <div key={k} className="rounded-lg bg-secondary/60 p-3">
+                <p className="text-caption text-muted-foreground">{l}</p>
+                <p className="mt-1 text-[22px] font-semibold leading-7 num">{summary.byPass[k] ?? 0}</p>
               </div>
             ))}
           </CardContent>
