@@ -151,6 +151,7 @@ async function main() {
 
     await next(p, /Three-way/);
     await p.waitForTimeout(800);
+    await p.evaluate(() => window.scrollTo(0, 0));
     await shot(p, "09-three-way.png", { settle: 1500 });
 
     // 08: the assistant, asked as Robin
@@ -165,6 +166,7 @@ async function main() {
 
     await next(p, /past cases/);
     await p.waitForTimeout(800);
+    await p.evaluate(() => window.scrollTo(0, 0));
     await shot(p, "05-exceptions-root-cause.png", { settle: 1200 });
     await doStep(p, 1500); // open EXC-1005
     const drawer = dialogOf(p, '[data-tour="similar-cases"]');

@@ -12,7 +12,8 @@
     "typecheck": "tsc -b",
     "test-data": "tsx scripts/make-test-data.ts",
     "results": "tsx --tsconfig tsconfig.node.json scripts/run-results.ts",
-    "screenshots": "tsx --tsconfig tsconfig.node.json scripts/screenshots.ts"
+    "screenshots": "tsx --tsconfig tsconfig.node.json scripts/screenshots.ts",
+    "tour-check": "tsx --tsconfig tsconfig.node.json scripts/tour-check.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
